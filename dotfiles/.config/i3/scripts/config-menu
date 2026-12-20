@@ -62,18 +62,32 @@ notify() {
 # FILE GLYPH
 # ------------------------------------------------------------
 
-get_file_glyph() {
-    local filename="${1,,}"
+#~ get_file_glyph() {
+    #~ local filename="${1,,}"
 
+    #~ case "$filename" in
+        #~ *.sh)          printf '%s' "$GLYPH_BASH" ;;
+        #~ *.rasi|*.css)  printf '%s' "$GLYPH_STYLE" ;;
+        #~ *.json)        printf '%s' "$GLYPH_JSON" ;;
+        #~ *.py)          printf '%s' "$GLYPH_PYTHON" ;;
+        #~ *.md|*.txt)    printf '%s' "$GLYPH_MARKDOWN" ;;
+        #~ *.png|*.jpg|*.jpeg|*.webp|*.svg)
+                       #~ printf '%s' "$GLYPH_IMAGE" ;;
+        #~ *)             printf '%s' "$GLYPH_FILE" ;;
+    #~ esac
+#~ }
+
+get_file_glyph() { 
+    local filename="${1,,}"
     case "$filename" in
-        *.sh)          printf '%s' "$GLYPH_BASH" ;;
-        *.rasi|*.css)  printf '%s' "$GLYPH_STYLE" ;;
-        *.json)        printf '%s' "$GLYPH_JSON" ;;
-        *.py)          printf '%s' "$GLYPH_PYTHON" ;;
-        *.md|*.txt)    printf '%s' "$GLYPH_MARKDOWN" ;;
+        *.sh)         REPLY="$GLYPH_BASH" ;;
+        *.rasi|*.css) REPLY="$GLYPH_STYLE" ;;
+        *.json)        REPLY="$GLYPH_JSON" ;;
+        *.py)          REPLY="$GLYPH_PYTHON" ;;
+        *.md|*.txt)    REPLY="$GLYPH_MARKDOWN" ;;
         *.png|*.jpg|*.jpeg|*.webp|*.svg)
-                       printf '%s' "$GLYPH_IMAGE" ;;
-        *)             printf '%s' "$GLYPH_FILE" ;;
+                       REPLY="$GLYPH_IMAGE" ;;
+        *)            REPLY="$GLYPH_FILE" ;;
     esac
 }
 

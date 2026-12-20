@@ -1,7 +1,5 @@
-/* ============================================================
- * myi3 di manuel - v1.0
- * ============================================================ */
- 
+/* Icon-only window switcher (horizontal strip) */
+
 @import "config.rasi"
 
 configuration {

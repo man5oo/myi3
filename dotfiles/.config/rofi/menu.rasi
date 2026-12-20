@@ -1,6 +1,4 @@
-/* ============================================================
- * myi3 di manuel - v1.0
- * ============================================================ */
+/* Generic dmenu-style menu (prompt comes from `rofi -p`) */
 
 @import "config.rasi"
 
@@ -18,5 +16,5 @@ inputbar {
 
 listview {
 	scrollbar: false;
-    lines:   8;
+    lines:   9;
 }

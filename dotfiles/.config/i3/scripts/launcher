@@ -33,6 +33,7 @@ NOTIFICATION_CMD=""
 
 ENTRY_IDS=(
     "config"
+    "monitor"
     "pacseek"
     "htop"
     "audio"
@@ -44,6 +45,7 @@ ENTRY_IDS=(
 
 ENTRY_NAMES=(
     "Edit Configuration"
+    "Monitors Configuration"
     "Package Manager" #pacseek
     "System Monitor" #htop
     "Audio Mixer"
@@ -55,6 +57,7 @@ ENTRY_NAMES=(
 
 ENTRY_ICONS=(
     "󰉋 "
+    "󱋆 "
     " "
     "󰄨 "
     "󰕾 "
@@ -209,6 +212,14 @@ launch_entry() {
             nohup "$CONFIG_MENU" >/dev/null 2>&1 &
             ;;
             
+        # ----------------------------------------------------
+        # MONITORS
+        # ----------------------------------------------------
+
+        monitor)
+			bash "$HOME/.config/i3/scripts/multi-monitor" &
+			exit 0
+            ;;            
         # ----------------------------------------------------
         # POWER PROFILE
         # ----------------------------------------------------

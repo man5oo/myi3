@@ -8,6 +8,9 @@ set $FILEM Thunar
 set $EDITOR geany
 set $SYSTEM_MONITOR htop
 
+set $int eDP-1
+set $ext HDMI-1 DP-1 HDMI-2
+
 exec --no-startup-id xrandr --output eDP-1 --mode 1920x1080 --rate 60
 exec --no-startup-id dunst
 exec --no-startup-id xdg-user-dirs-update
@@ -99,24 +102,36 @@ bindsym $mod+Shift+Down move down
 bindsym $mod+Shift+Up move up
 bindsym $mod+Shift+Right move right
 
-set $ws1 "1"
-set $ws2 "2"
-set $ws3 "3"
-set $ws4 "4"
-set $ws5 "5"
-set $ws6 "6"
-set $ws7 "7"
-set $ws8 "8"
-set $ws9 "9"
+set $ws1 1
+set $ws2 2
+set $ws3 3
+set $ws4 4
+set $ws5 5
+set $ws6 6
+set $ws7 7
+set $ws8 8
+set $ws9 9
+
+workspace 1 output $int $ext
+workspace 2 output $int $ext
+workspace 3 output $int $ext
+workspace 4 output $int $ext
+workspace 5 output $int $ext
+workspace 6 output $ext $int
+workspace 7 output $ext $int
+workspace 8 output $ext $int
+workspace 9 output $ext $int
 
 assign [class="$BROWSER"] $ws8
 assign [class="vlc"] $ws9
+assign [class="Anydesk"] $ws7
 
 for_window [urgent=latest] focus
 for_window [class="Blueman-manager"] floating enable
 for_window [class="Nm-connection-editor"] floating enable
 for_window [class="Alacritty"] floating enable, resize set 900 700, move position center
 for_window [class="feh"] floating enable, resize set 1600 1000, move position center
+for_window [class="protonvpn-app"] floating enable
 
 bindsym $mod+1 workspace $ws1
 bindsym $mod+2 workspace $ws2

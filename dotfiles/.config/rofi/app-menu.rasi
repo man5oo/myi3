@@ -1,4 +1,5 @@
-/* myi3 di manuel - v1.0*/
+/* myi3 - Manuel - v3.0
+ * Application grid with Apps | Run mode switcher */
 
 @import "config.rasi"
 
@@ -24,6 +25,8 @@ mainbox {
     orientation: vertical;
     children:    [ mode-switcher, inputbar, listview ];
 }
+
+/* ---------- Mode selector: Apps | Run ---------- */
 
 mode-switcher {
 	border: 0px;

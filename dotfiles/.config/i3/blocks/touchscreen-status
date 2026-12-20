@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+
+TOUCH="ELAN Touchscreen"
+LABEL_ON="󰄜"
+LABEL_OFF="󰥏"
+COLOR_ON=""
+COLOR_OFF="#F28B82"
+
+# Find the touchscreen id (adjust the pattern if your device is named differently)
+id=$(xinput list --id-only "$TOUCH")
+
+# No touchscreen found: print nothing, so the block is hidden
+[[ -z "$id" ]] && exit 0
+
+get_state() {
+    xinput list-props "$id" | awk -F: '/Device Enabled/ {gsub(/[ \t]/, "", $2); print $2}'
+}
+
+# Left click toggles
+if [[ "${BLOCK_BUTTON:-}" == "1" ]]; then
+    if [[ "$(get_state)" == "1" ]]; then
+        xinput disable "$id"
+    else
+        xinput enable "$id"
+    fi
+fi
+
+if [[ "$(get_state)" == "1" ]]; then
+    printf '%s\n%s\n%s\n' "$LABEL_ON" "$LABEL_ON" "$COLOR_ON"
+else
+    printf '%s\n%s\n%s\n' "$LABEL_OFF" "$LABEL_OFF" "$COLOR_OFF"
+fi

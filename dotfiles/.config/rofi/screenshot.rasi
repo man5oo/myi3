@@ -1,7 +1,5 @@
-/* ============================================================
- * myi3 di manuel - v1.0
- * ============================================================ */
- 
+/* Screenshot menu - uses the shared Rofi configuration and palette. */
+
 @import "config.rasi"
 
 inputbar {

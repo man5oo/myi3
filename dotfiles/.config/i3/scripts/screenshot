@@ -51,15 +51,33 @@ fail() {
     exit 1
 }
 
+#~ show_menu() {
+    #~ local prompt="$1"
+    #~ shift
+
+    #~ printf '%s\n' "$@" |
+        #~ "$ROFI" -dmenu -i -no-custom \
+        #~ -p "$prompt" \
+        #~ -theme "$ROFI_THEME" \
+        #~ -theme-str 'entry {placeholder: "Select options";}'
+#~ }
+
 show_menu() {
     local prompt="$1"
-    shift
+    local lines="$2"
+    shift 2
+
+    local -a extra=()
+    if [[ -n "$lines" ]]; then
+        extra=(-theme-str "listview { lines: $lines; }")
+    fi
 
     printf '%s\n' "$@" |
         "$ROFI" -dmenu -i -no-custom \
         -p "$prompt" \
         -theme "$ROFI_THEME" \
-        -theme-str 'entry {placeholder: "Select options";}'
+        -theme-str 'entry {placeholder: "Select options";}' \
+        "${extra[@]}"
 }
 
 make_output_path() {
@@ -131,7 +149,7 @@ capture() {
 # MAIN MENU
 # ============================================================
 
-choice=$(show_menu "Screenshot" \
+choice=$(show_menu "Screenshot" ""\
     "$LABEL_FULLSCREEN" \
     "$LABEL_ACTIVE_WINDOW" \
     "$LABEL_REGION" \
@@ -157,7 +175,7 @@ case "$choice" in
         ;;
     "$LABEL_DELAYED")
 
-        delayed_choice=$(show_menu "Delayed capture" \
+        delayed_choice=$(show_menu "Delayed capture" 3\
             "$LABEL_FULLSCREEN" \
             "$LABEL_ACTIVE_WINDOW" \
             "$LABEL_ALL_MONITORS") || exit 0
@@ -169,7 +187,7 @@ case "$choice" in
             *) exit 0 ;;
         esac
 
-        delay_choice=$(show_menu "Delay" \
+        delay_choice=$(show_menu "Delay" 3\
             "$LABEL_DELAY_3" \
             "$LABEL_DELAY_5" \
             "$LABEL_DELAY_10") || exit 0

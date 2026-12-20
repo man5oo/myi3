@@ -11,10 +11,10 @@ SET_WALLPAPER="$HOME/.config/i3/scripts/set-wallpaper"
 
 # "label|xrandr rotation|touchscreen matrix"
 entries=(
-    "↑  Normal|normal|1 0 0 0 1 0 0 0 1"
-    "←  Left|left|0 -1 1 1 0 0 0 0 1"
-    "→  Right|right|0 1 0 -1 0 1 0 0 1"
-    "↓  Inverted|inverted|-1 0 1 0 -1 1 0 0 1"
+    "  Normal|normal|1 0 0 0 1 0 0 0 1"
+    "  Left|left|0 -1 1 1 0 0 0 0 1"
+    "  Right|right|0 1 0 -1 0 1 0 0 1"
+    "  Inverted|inverted|-1 0 1 0 -1 1 0 0 1"
 )
 
 notify() {
@@ -52,9 +52,8 @@ done
 
 index=$(printf '%s' "$labels" | rofi -dmenu -i -no-custom -format i \
     -p "Orientation" \
-    -mesg "Current: $current" \
-    -theme "$THEME" \
-    -theme-str 'listview { lines: 4; }') || exit 0
+    -mesg "Orientation: $current" \
+    -theme "$THEME" ) || exit 0
 
 [[ "$index" =~ ^[0-9]+$ ]] && (( index < ${#entries[@]} )) || exit 0
 

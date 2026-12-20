@@ -1,7 +1,5 @@
-/* ============================================================
- * myi3 di manuel - v1.0
- * ============================================================ */
- 
+/* Power profile selector: battery information + profile list */
+
 @import "config.rasi"
 
 inputbar {
