@@ -1,18 +1,24 @@
-#!/bin/sh
-# Apply the wallpaper. Usage: set-wallpaper [file]
-# With no argument, uses the one saved by rofi-wall, or the default below.
-state="${XDG_STATE_HOME:-$HOME/.local/state}/i3/wallpaper"
-default="$HOME/Pictures/Wallpapers/wall-3.png"
+#!/usr/bin/env bash
+# Apply a wallpaper. Usage: set-wallpaper [file]
+# No argument: last one picked with rofi-wall, else WALLPAPER_DEFAULT.
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
-if [ -n "$1" ]; then
-    wall=$1
-elif [ -r "$state" ]; then
-    wall=$(cat "$state")
+require feh
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/i3/wallpaper"
+wall="${1:-}"
+
+if [[ -z $wall && -r $state ]]; then
+    wall=$(<"$state")
 fi
 
-[ -f "$wall" ] || wall=$default
-	if [ -n "$1" ]; then
-		mkdir -p "${state%/*}"
-		printf '%s\n' "$1" > "$state"
-	fi
+[[ -f $wall ]] || wall=$WALLPAPER_DEFAULT
+
+if [[ -n ${1:-} ]]; then
+    mkdir -p "${state%/*}"
+    printf '%s\n' "$1" >"$state"
+fi
+
 exec feh --bg-fill "$wall"

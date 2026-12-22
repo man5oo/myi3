@@ -1,54 +1,27 @@
 #!/usr/bin/env bash
-# temperature — i3blocks block showing the CPU temperature.
-#
-# Reads the kernel's sysfs interface directly (no `sensors`, no lm_sensors,
-# no subprocess on the normal path). Prints the usual three i3blocks lines
-# (full text, short text, colour) and exits 33 ("urgent") at or above T_CRIT.
-#
-# Click:  shows the current reading (sensor, warn/critical levels) as a
-#         desktop notification.
-# Alert:  when the temperature reaches T_CRIT a critical notification is sent
-#         once. Alerts re-arm after it drops HYSTERESIS degrees below T_CRIT,
-#         and can repeat every NOTIFY_REPEAT seconds while it stays critical.
-#
-# Configuration (environment variables, set them in i3blocks.conf):
-#   T_WARN         warning level, °C                              (70)
-#   T_CRIT         critical level, °C                             (90)
-#   SENSOR_CHIP    hwmon chip to read, e.g. coretemp, k10temp, nvme.
-#                  lm_sensors names such as "coretemp-isa-0000" still work
-#                  (only the part before the first "-" is used).
-#                  Default: auto-detect the CPU sensor.
-#   SENSOR_INPUT   hwmon input file to read                       (temp1_input)
-#   DECIMALS       0 or 1 decimal digit shown in the bar          (0)
-#   LABEL          text/glyph shown before the value              (empty)
-#   WARN_COLOR     colour above T_WARN                            (#FDD663)
-#   CRIT_COLOR     colour above T_CRIT                            (#F28B82)
-#   NOTIFY         true/false: critical alerts and click info     (true)
-#   NOTIFY_REPEAT  seconds between repeated alerts while critical,
-#                  0 = alert only once per episode                (300)
-#   HYSTERESIS     degrees below T_CRIT before alerts re-arm      (5)
-#
-# To list the sensors on a machine:
-#   for d in /sys/class/hwmon/hwmon*; do echo "$d $(cat $d/name)"; done
-#
-# Optional: dunst (dunstify) or libnotify (notify-send) for notifications.
+# CPU temperature from sysfs. Exit 33 at or above T_CRIT; click shows the reading.
+# Env: T_WARN(70) T_CRIT(90) SENSOR_CHIP(THERMAL_CHIP) SENSOR_INPUT(temp1_input) DECIMALS(0)
+#      LABEL WARN_COLOR CRIT_COLOR NOTIFY(true) NOTIFY_REPEAT(300) HYSTERESIS(5)
+# List sensors: for d in /sys/class/hwmon/hwmon*; do echo "$d $(cat $d/name)"; done
 
-set -u
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
 SYSFS="${SYSFS:-/sys}"   # overridable only to test against a fake tree
 
 T_WARN="${T_WARN:-70}"
 T_CRIT="${T_CRIT:-90}"
-SENSOR_CHIP="${SENSOR_CHIP:-}"
+SENSOR_CHIP="${SENSOR_CHIP:-$THERMAL_CHIP}"
 SENSOR_INPUT="${SENSOR_INPUT:-temp1_input}"
 DECIMALS="${DECIMALS:-0}"
 LABEL="${LABEL:-}"
-WARN_COLOR="${WARN_COLOR:-#FDD663}"
-CRIT_COLOR="${CRIT_COLOR:-#F28B82}"
+WARN_COLOR="${WARN_COLOR:-$WARNING}"
+CRIT_COLOR="${CRIT_COLOR:-$DANGER}"
 NOTIFY="${NOTIFY:-true}"
 NOTIFY_REPEAT="${NOTIFY_REPEAT:-300}"
 HYSTERESIS="${HYSTERESIS:-5}"
-NA_COLOR="#9AA0A6"
+NA_COLOR="$FG_DIM"
 
 # Fall back to the defaults on anything that is not a plain integer.
 [[ $T_WARN =~ ^[0-9]+$ ]]        || T_WARN=70
@@ -57,25 +30,12 @@ NA_COLOR="#9AA0A6"
 [[ $HYSTERESIS =~ ^[0-9]+$ ]]    || HYSTERESIS=5
 [[ $DECIMALS == 1 ]]             || DECIMALS=0
 
-is_true() {
-    case "${1,,}" in 1|t|true|y|yes) return 0 ;; *) return 1 ;; esac
-}
-
-# notify <urgency> <icon> <title> [body]
-# The stack tag makes each notification replace the previous one.
-notify() {
+# alert URGENCY ICON TITLE [BODY]: only when NOTIFY is on
+alert() {
     is_true "$NOTIFY" || return 0
-    local urgency=$1 icon=$2 title=$3 body=${4:-}
-    if command -v dunstify >/dev/null 2>&1; then
-        dunstify -a temperature -u "$urgency" -i "$icon" \
-            -h string:x-dunst-stack-tag:temperature "$title" "$body"
-    elif command -v notify-send >/dev/null 2>&1; then
-        notify-send -a temperature -u "$urgency" -i "$icon" \
-            -h string:x-dunst-stack-tag:temperature "$title" "$body"
-    fi
+    notify -u "$1" -i "$2" -- "$3" "${4:-}"
 }
 
-# ── Find the sensor ──────────────────────────────────────────────────
 # Sets SENSOR_FILE (a sysfs file holding millidegrees) and SENSOR_NAME.
 
 SENSOR_FILE="" SENSOR_NAME=""
@@ -123,8 +83,6 @@ find_sensor() {
     return 1
 }
 
-# ── Read it ──────────────────────────────────────────────────────────
-
 raw=""
 if find_sensor; then
     { read -r raw < "$SENSOR_FILE"; } 2>/dev/null
@@ -133,8 +91,8 @@ fi
 # Plausible range only: a sensor that is not ready reports 0 or garbage.
 if ! [[ $raw =~ ^[0-9]+$ ]] || (( raw <= 0 || raw >= 200000 )); then
     if [[ -n ${BLOCK_BUTTON:-} ]]; then
-        notify normal dialog-warning-symbolic "Temperature sensor not found" \
-            "Set SENSOR_CHIP in i3blocks.conf (see /sys/class/hwmon/*/name)."
+        alert normal dialog-warning-symbolic "Temperature sensor not found" \
+            "Set THERMAL_CHIP in myi3/machine.conf (see /sys/class/hwmon/*/name)."
     fi
     printf 'Temp: N/D\nTemp: N/D\n%s\n' "$NA_COLOR"
     exit 0
@@ -146,8 +104,6 @@ else
     printf -v text '%d°C' "$(( (raw + 500) / 1000 ))"
 fi
 
-# ── Output ───────────────────────────────────────────────────────────
-
 critical=0
 printf '%s%s\n%s%s\n' "$LABEL" "$text" "$LABEL" "$text"
 if (( raw >= T_CRIT * 1000 )); then
@@ -157,10 +113,8 @@ elif (( raw >= T_WARN * 1000 )); then
     printf '%s\n' "$WARN_COLOR"
 fi
 
-# ── Notifications ────────────────────────────────────────────────────
-
 if [[ -n ${BLOCK_BUTTON:-} ]]; then
-    notify normal sensors-temperature-symbolic "CPU temperature: $text" \
+    alert normal sensors-temperature-symbolic "CPU temperature: $text" \
         "Sensor: $SENSOR_NAME \nwarning ${T_WARN}°C · critical ${T_CRIT}°C"
 fi
 
@@ -172,7 +126,7 @@ if (( critical )); then
     [[ $last =~ ^[0-9]+$ ]] || last=""
     printf -v now '%(%s)T' -1
     if [[ -z $last ]] || (( NOTIFY_REPEAT > 0 && now - last >= NOTIFY_REPEAT )); then
-        notify critical dialog-warning-symbolic \
+        alert critical dialog-warning-symbolic \
             "CPU temperature critical: $text" \
             "Above the ${T_CRIT}°C limit. Check cooling and running processes."
         printf '%s\n' "$now" > "$STATE"

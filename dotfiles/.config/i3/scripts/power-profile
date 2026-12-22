@@ -1,104 +1,27 @@
 #!/usr/bin/env bash
+# Power profile menu (power-profiles-daemon) with battery details from lib/battery.sh.
 
-set -u
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+# shellcheck source=../../myi3/lib/battery.sh
+. "$MYI3_DIR/lib/battery.sh" || exit 3
 
-ROFI_THEME="${HOME}/.config/rofi/power-profiles-menu.rasi"
-SYSFS="${SYSFS:-/sys}"
-PSDIR="$SYSFS/class/power_supply"
-BAT_NUMBER="${BAT_NUMBER:-0}"
-BAT_NAME="${BAT_NAME:-}"
-
-notify_user() {
-    local urgency="$1" title="$2" message="$3"
-
-    if command -v notify-send >/dev/null 2>&1; then
-        notify-send -u "$urgency" "$title" "$message"
-    elif command -v dunstify >/dev/null 2>&1; then
-        dunstify -u "$urgency" "$title" "$message"
-    fi
-}
+ROFI_THEME="$MYI3_ROFI_DIR/power-profiles-menu.rasi"
 
 show_error() {
-    local message="$1"
-
-    if command -v rofi >/dev/null 2>&1; then
-        rofi -e "$message" -theme "$ROFI_THEME"
-    else
-        notify_user critical "Power Profiles" "$message"
-    fi
-}
-
-rd() {
-    local -n output=$2
-    output=""
-    [[ -r "$1" ]] && { read -r output < "$1"; } 2>/dev/null
-    return 0
+    rofi -e "$1" -theme "$ROFI_THEME" || notify -u critical -- "Power Profiles" "$1"
 }
 
 get_battery_info() {
-    local dir type scope index=0 battery=""
-    local status="N/A" capacity="N/A" now="" full="" rate=0 voltage=""
-    local power_uw=0 unit="" seconds=0 remaining="N/A" power="N/A"
+    local capacity="N/A" status="N/A" remaining="N/A" power="N/A"
 
-    if [[ -n "$BAT_NAME" ]]; then
-        [[ -d "$PSDIR/$BAT_NAME" ]] && battery="$PSDIR/$BAT_NAME"
-    else
-        for dir in "$PSDIR"/*; do
-            rd "$dir/type" type
-            [[ "$type" == Battery ]] || continue
-            rd "$dir/scope" scope
-            [[ "$scope" == Device ]] && continue
-            if (( index == BAT_NUMBER )); then
-                battery="$dir"
-                break
-            fi
-            ((index += 1))
-        done
-    fi
-
-    if [[ -n "$battery" ]]; then
-        rd "$battery/status" status
-        [[ -n "$status" ]] || status="Unknown"
-
-        rd "$battery/energy_now" now
-        if [[ "$now" =~ ^[0-9]+$ ]]; then
-            unit="energy"
-        else
-            rd "$battery/charge_now" now
-            unit="charge"
-        fi
-        rd "$battery/${unit}_full" full
-        rd "$battery/capacity" capacity
-
-        if ! [[ "$capacity" =~ ^[0-9]+$ ]] && [[ "$now" =~ ^[0-9]+$ && "$full" =~ ^[0-9]+$ ]] && (( full > 0 )); then
-            capacity=$(( now * 100 / full ))
-        fi
-
-        if [[ "$unit" == energy ]]; then
-            rd "$battery/power_now" rate
-            [[ "$rate" =~ ^-?[0-9]+$ ]] || rate=0
-            (( rate < 0 )) && rate=$(( -rate ))
-            power_uw=$rate
-        else
-            rd "$battery/current_now" rate
-            rd "$battery/voltage_now" voltage
-            [[ "$rate" =~ ^-?[0-9]+$ ]] || rate=0
-            (( rate < 0 )) && rate=$(( -rate ))
-            [[ "$voltage" =~ ^[0-9]+$ ]] && power_uw=$(( rate * voltage / 1000000 ))
-        fi
-
-        if (( power_uw > 0 )); then
-            printf -v power '%d.%d W' "$(( power_uw / 1000000 ))" "$(( (power_uw % 1000000) / 100000 ))"
-        fi
-
-        if (( rate > 0 )) && [[ "$now" =~ ^[0-9]+$ ]]; then
-            case "$status" in
-                Discharging) seconds=$(( now * 3600 / rate )) ;;
-                Charging) [[ "$full" =~ ^[0-9]+$ ]] && (( full > now )) && seconds=$(( (full - now) * 3600 / rate )) ;;
-            esac
-        fi
-        if (( seconds > 0 && seconds < 360000 )); then
-            printf -v remaining '%02d:%02d' "$(( seconds / 3600 ))" "$(( (seconds % 3600) / 60 ))"
+    if battery_read; then
+        capacity=${B_CAP:-N/A}
+        status=$B_STATUS
+        [[ -n $B_ETA ]] && remaining=$B_ETA
+        if ((B_POWER_UW > 0)); then
+            printf -v power '%d.%d W' "$((B_POWER_UW / 1000000))" "$(((B_POWER_UW % 1000000) / 100000))"
         fi
     fi
 
@@ -106,10 +29,7 @@ get_battery_info() {
         "$capacity" "$status" "$remaining" "$power"
 }
 
-if ! command -v rofi >/dev/null 2>&1; then
-    notify_user critical "Power Profiles" "Rofi is not installed."
-    exit 1
-fi
+require rofi
 
 if ! command -v powerprofilesctl >/dev/null 2>&1; then
     show_error "powerprofilesctl is not installed."
@@ -132,23 +52,19 @@ battery_message="$(get_battery_info)"
 printf -v menu_message 'Current profile: %s\n%s' "$current_label" "$battery_message"
 options=$'  Power Saver\n  Balanced\n  Performance'
 
-chosen="$(printf '%s\n' "$options" | rofi \
-    -dmenu \
-    -i \
-    -no-custom \
-    -mesg "$menu_message" \
-    -theme "$ROFI_THEME")" || exit 0
+index="$(printf '%s\n' "$options" | rofi_menu power-profiles-menu "Power Profile" \
+    -mesg "$menu_message")" || exit 0
 
-case "$chosen" in
-    '  Power Saver') profile="power-saver"; label="Power Saver" ;;
-    '  Balanced') profile="balanced"; label="Balanced" ;;
-    '  Performance') profile="performance"; label="Performance" ;;
+case "$index" in
+    0) profile="power-saver"; label="Power Saver" ;;
+    1) profile="balanced"; label="Balanced" ;;
+    2) profile="performance"; label="Performance" ;;
     *) exit 0 ;;
 esac
 
 if powerprofilesctl set "$profile"; then
-    notify_user normal "Power Profile Changed" "New profile: ${label}"
+    notify -- "Power Profile Changed" "New profile: ${label}"
 else
-    notify_user critical "Power Profile Error" "Could not set profile: ${label}"
+    notify -u critical -- "Power Profile Error" "Could not set profile: ${label}"
     exit 1
 fi

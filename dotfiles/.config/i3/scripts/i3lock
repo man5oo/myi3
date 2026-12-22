@@ -1,11 +1,19 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Lock screen (i3lock-color) with xss-lock sleep-lock handling.
+# Falls back to built-in colours if the config is missing: locking must always work.
+
+set -uo pipefail
+export MYI3_LENIENT=1
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || true
 
 BLANK='#00000000'
 CLEAR='#ffffff22'
-DEFAULT='#9AA0A6'
-TEXT='#8AB4F8'
-WRONG='#F28B82'
-VERIFYING='#8AB4F8'
+DEFAULT="${FG_DIM:-#9AA0A6}"
+TEXT="${ACCENT:-#8AB4F8}"
+WRONG="${DANGER:-#F28B82}"
+VERIFYING="${ACCENT:-#8AB4F8}"
+TIME_FORMAT="${TIME_FORMAT:-%H:%M}"
 
 LOCK_OPTIONS=(
     --insidever-color="$CLEAR"
@@ -38,7 +46,7 @@ LOCK_OPTIONS=(
     --blur=8
     --clock
     --indicator
-    --time-str="%H:%M"
+    --time-str="$TIME_FORMAT"
     --time-size=56
     --date-str="%A, %b %d"
 )

@@ -1,6 +1,7 @@
 # myi3 di manuel - v1.0
 
 [global]
+    # Colours: dunstrc.d/10-colors.conf (generated)
 
     monitor = 0
 
@@ -32,7 +33,6 @@
     horizontal_padding = 8
     text_icon_padding = 0
     frame_width = 1
-    frame_color = "#35363A"
 
     gap_size = 0
 
@@ -99,24 +99,15 @@
     per_monitor_dpi = false
 
 [urgency_low]
-    background = "#1B1C1E"
-    foreground = "#9AA0A6"
-    highlight = "#8AB4F8"
     timeout = 10
     default_icon = dialog-information
 
 [urgency_normal]
-    background = "#1B1C1E"
-    foreground = "#E8EAED"
-    highlight = "#8AB4F8"
     timeout = 10
     override_pause_level = 30
     default_icon = dialog-information
 
 [urgency_critical]
-    background = "#1B1C1E"
-    foreground = "#F28B82"
-    frame_color = "#F28B82"
     timeout = 0
     override_pause_level = 60
     default_icon = dialog-warning

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# ~/.config/i3/display-menu.sh
-# Usage: display-menu.sh            -> rofi menu
-#        display-menu.sh extend     -> direct (extend|mirror|laptop|external)
+# External monitor menu: extend, mirror, laptop only, external only.
+# Usage: multi-monitor [extend|mirror|laptop|external]   (no argument: rofi menu)
+# Outputs, modes, position and workspaces come from machine.conf.
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
 ############################ CONFIG ############################
-# ---- rofi ----
-ROFI_THEME="$HOME/.config/rofi/multi-monitor.rasi"   # path or theme name; ignored if the file is missing
+# ---- rofi (tema: rofi/multi-monitor.rasi) ----
 ROFI_PROMPT="display"
 # Line shown under the prompt (pango markup allowed). Placeholders: see below.
 ROFI_MESG="<i>External monitor:</i> {EXT}"
@@ -20,7 +23,6 @@ declare -A LABEL=(
 
 # ---- notifications ----
 NOTIFY=1                      # 0 = no notification after a layout change
-NOTIFY_APP="display-menu"
 NOTIFY_TITLE="Monitor"        # used by messages without their own title below
 ICON_INFO="video-display"     # for "no external monitor" etc.
 ICON_ERROR="dialog-error"
@@ -54,27 +56,18 @@ declare -A N_MSG=(
 #   {LABEL}                menu label without its leading icon
 
 # ---- behaviour ----
-INT_RE='^(eDP|LVDS)'     # regex matching your internal panel's output name
-INT_MODE=""              # e.g. "1920x1200"; empty = keep the mode currently in use
-EXT_MODE=""              # e.g. "1920x1080"; empty = the monitor's preferred mode
-DIR="--right-of"         # --left-of | --right-of | --above | --below
-WS_EXT_MIN=6             # workspaces >= this number belong on the external
-WALLPAPER_CMD="$HOME/.fehbg"
-LOG=/tmp/display-menu.log
+DIR="--$EXT_POSITION"
+WALLPAPER_CMD="$MYI3_SCRIPTS/set-wallpaper"
 ################################################################
 
-: > "$LOG"
+require xrandr rofi
 ORDER=(extend mirror laptop external)
 
 # ---- helpers ----
 send() {   # send <title> <body> <icon> [urgency]
-    command -v notify-send >/dev/null || { echo "$1: $2" >&2; return 0; }
-    notify-send -a "$NOTIFY_APP" -u "${4:-normal}" -i "$3" \
-        -h "string:x-dunst-stack-tag:$NOTIFY_APP" \
-        -h "string:x-canonical-private-synchronous:$NOTIFY_APP" \
-        "$1" "$2"
+    notify -u "${4:-normal}" -i "$3" -- "$1" "$2"
 }
-msg() { echo "msg: $1" >> "$LOG"; send "$NOTIFY_TITLE" "$1" "$ICON_INFO"; }
+msg() { log "msg: $1"; send "$NOTIFY_TITLE" "$1" "$ICON_INFO"; }
 
 declare -A V=()
 fill() {   # replace {KEY} placeholders using V
@@ -85,20 +78,20 @@ fill() {   # replace {KEY} placeholders using V
 
 xr() {
     local err
-    echo "xrandr $*" >> "$LOG"
+    log "xrandr $*"
     if ! err=$(xrandr "$@" 2>&1); then
-        echo "$err" >> "$LOG"
+        log "$err"
         send "Display: xrandr failed" "$err" "$ICON_ERROR" critical
         return 1
     fi
 }
 
 XR=$(xrandr --query)
-INT=$(awk -v re="$INT_RE" '$2=="connected" && $1 ~ re {print $1; exit}' <<<"$XR")
-EXT=$(awk -v re="$INT_RE" '$2=="connected" && $1 !~ re {print $1; exit}' <<<"$XR")
-echo "INT=$INT EXT=$EXT" >> "$LOG"
+INT=$(awk -v o="$INT_OUTPUT" '$1==o && $2=="connected" {print $1; exit}' <<<"$XR")
+EXT=$(awk -v o="$INT_OUTPUT" '$2=="connected" && $1!=o {print $1; exit}' <<<"$XR")
+log "INT=$INT EXT=$EXT"
 
-[ -n "$INT" ] || { msg "Internal panel not found (INT_RE='$INT_RE'). Check the output names in 'xrandr'."; exit 1; }
+[ -n "$INT" ] || { msg "Internal panel not found ($INT_OUTPUT). Check INT_OUTPUT in machine.conf."; exit 1; }
 
 modes() {
     awk -v o="$1" '$1==o{f=1;next} /^[^ ]/{f=0} f&&$1~/^[0-9]+x[0-9]+$/{print $1}' <<<"$XR" | sort -u
@@ -121,20 +114,24 @@ if [ -n "$EXT_MODE" ]; then EXT_ARGS=(--mode "$EXT_MODE"); else EXT_ARGS=(--auto
 
 laptop_only() {
     xr --output "$INT" "${INT_ARGS[@]}" --pos 0x0 --primary || return 1
-    for o in $(stale_outputs) $EXT; do xrandr --output "$o" --off >> "$LOG" 2>&1; done
+    for o in $(stale_outputs) $EXT; do
+        xrandr --output "$o" --off >/dev/null 2>&1 || log "xrandr --off $o: fallito"
+    done
 }
 
 nudge_workspaces() {
     command -v jq >/dev/null && command -v i3-msg >/dev/null || return 0
     local outs ext int focused
     outs=$(i3-msg -t get_outputs)
-    int=$(jq -r --arg p "$INT_RE" '[.[]|select(.active and (.name|test($p)))][0].name // empty' <<<"$outs")
-    ext=$(jq -r --arg p "$INT_RE" '[.[]|select(.active and (.name|test($p)|not))][0].name // empty' <<<"$outs")
+    int=$(jq -r --arg n "$INT_OUTPUT" '[.[]|select(.active and .name==$n)][0].name // empty' <<<"$outs")
+    ext=$(jq -r --arg n "$INT_OUTPUT" '[.[]|select(.active and .name!=$n)][0].name // empty' <<<"$outs")
     [ -n "$ext" ] || return 0
 
     focused=$(i3-msg -t get_workspaces | jq -r '.[]|select(.focused).name')
-    i3-msg -t get_workspaces | jq -r --arg ext "$ext" --arg int "$int" --argjson min "$WS_EXT_MIN" '
-        .[] | (if .num >= $min or $int == "" then $ext else $int end) as $t
+    # WS_EXT go to the external output, all others to the laptop
+    i3-msg -t get_workspaces | jq -r --arg ext "$ext" --arg int "$int" --arg wsext "$WS_EXT" '
+        ($wsext | split(" ") | map(select(. != "") | tonumber)) as $E
+        | .[] | (if ((.num as $n | $E | index($n)) != null) or $int == "" then $ext else $int end) as $t
             | select(.num >= 0 and .output != $t) | "\(.name)\t\($t)"' |
     while IFS=$'\t' read -r ws target; do
         i3-msg "workspace \"$ws\"; move workspace to output $target" >/dev/null
@@ -144,7 +141,8 @@ nudge_workspaces() {
 
 # values for placeholders, refreshed from the live xrandr state
 refresh_vars() {
-    local a=${action:-} l=${LABEL[${action:-}]:-}
+    local a=${action:-} l=""
+    [ -n "$a" ] && l=${LABEL[$a]:-}
     V=(
         [INT]="$INT" [EXT]="${EXT:-none}"
         [INT_MODE]="$(cur_mode "$INT")" [EXT_MODE]="$( [ -n "$EXT" ] && cur_mode "$EXT")"
@@ -173,15 +171,14 @@ else
     done
 
     refresh_vars
-    rofi_args=(-i -dmenu -no-custom -format i -p "$ROFI_PROMPT")
-    [ -n "$ROFI_THEME" ] && { [ -f "$ROFI_THEME" ] || [[ "$ROFI_THEME" != */* ]]; } && rofi_args+=(-theme "$ROFI_THEME")
-    [ -n "$ROFI_MESG" ] && rofi_args+=(-mesg "$(fill "$ROFI_MESG")")
+    mesg=()
+    [ -n "$ROFI_MESG" ] && mesg=(-mesg "$(fill "$ROFI_MESG")")
 
-    idx=$(printf '%s\n' "${labels[@]}" | rofi "${rofi_args[@]}")
+    idx=$(printf '%s\n' "${labels[@]}" | rofi_menu multi-monitor "$ROFI_PROMPT" "${mesg[@]+"${mesg[@]}"}")
     [[ "$idx" =~ ^[0-9]+$ ]] || exit 0
     action="${actions[$idx]}"
 fi
-echo "action=$action" >> "$LOG"
+log "action=$action"
 
 if [ -z "$EXT" ] && [ "$action" != laptop ]; then
     msg "No external monitor detected"
@@ -192,7 +189,7 @@ fi
 case "$action" in
     extend)
         xr --output "$INT" "${INT_ARGS[@]}" --pos 0x0 --primary \
-           --output "$EXT" "${EXT_ARGS[@]}" --scale 1x1 $DIR "$INT" || exit 1 ;;
+           --output "$EXT" "${EXT_ARGS[@]}" --scale 1x1 "$DIR" "$INT" || exit 1 ;;
     mirror)
         common=$(comm -12 <(modes "$INT") <(modes "$EXT") | sort -t x -k1,1nr -k2,2nr | head -n1)
         if [ -n "$common" ]; then
@@ -214,7 +211,7 @@ esac
 
 sleep 0.4
 nudge_workspaces
-[ -x "$WALLPAPER_CMD" ] && "$WALLPAPER_CMD"
+[ -x "$WALLPAPER_CMD" ] && "$WALLPAPER_CMD" >/dev/null 2>&1
 
 # ---- notify with the new state ----
 if [ "$NOTIFY" = 1 ]; then

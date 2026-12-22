@@ -1,78 +1,63 @@
 #!/usr/bin/env bash
+# Network speed. Interface: INTERFACE > BLOCK_INSTANCE > NET_IFACE > default route.
+# Options: -i|--inlabel TEXT, -o|--outlabel TEXT (or env INLABEL / OUTLABEL).
 
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+
+INLABEL="${INLABEL:-}"
+OUTLABEL="${OUTLABEL:-}"
 while [[ $# -gt 1 ]]; do
-    key="$1"
-    case "$key" in
-        -i|--inlabel)
-            INLABEL="$2"
-            shift;;
-        -o|--outlabel)
-            OUTLABEL="$2"
-            shift;;
+    case "$1" in
+        -i | --inlabel) INLABEL="$2"; shift ;;
+        -o | --outlabel) OUTLABEL="$2"; shift ;;
     esac
     shift
 done
+[[ -z $INLABEL ]] && INLABEL="IN "
+[[ -z $OUTLABEL ]] && OUTLABEL="OUT "
 
-[[ -z "$INLABEL" ]] && INLABEL="IN "
-[[ -z "$OUTLABEL" ]] && OUTLABEL="OUT "
+INTERFACE="${INTERFACE:-${BLOCK_INSTANCE:-${NET_IFACE:-}}}"
+[[ -z $INTERFACE ]] && INTERFACE=$(ip route | awk '/^default/ { print $5; exit }')
+[[ -z $INTERFACE ]] && exit 0
 
-if [[ -z $INTERFACE ]] && [[ -n $BLOCK_INSTANCE ]]; then
-  INTERFACE=$BLOCK_INSTANCE
-elif [[ -z $INTERFACE ]]; then
-  INTERFACE=$(ip route | awk '/^default/ { print $5 ; exit }')
-fi
-
-[[ -z "$INTERFACE" ]] && exit
-
-if ! [ -e "/sys/class/net/${INTERFACE}/operstate" ] || \
-    (! [ "$TREAT_UNKNOWN_AS_UP" = "1" ] &&
-    ! [ "`cat /sys/class/net/${INTERFACE}/operstate`" = "up" ])
-then
-    echo "󰌙 "  #"$INTERFACE down"
-    echo "󰌙 "  #"$INTERFACE down"
-    echo "#F28B82"
+operstate=""
+[[ -e /sys/class/net/$INTERFACE/operstate ]] && read -r operstate <"/sys/class/net/$INTERFACE/operstate"
+if [[ $operstate != up && ${TREAT_UNKNOWN_AS_UP:-} != 1 ]] ||
+    [[ ! -e /sys/class/net/$INTERFACE/operstate ]]; then
+    block_out "󰌙 " "󰌙 " "$DANGER"
     exit 0
 fi
 
-path="/tmp/$(basename $0)-${INTERFACE}"
+state="${XDG_RUNTIME_DIR:-/tmp}/i3blocks-bandwidth-$INTERFACE"
 
-read rx < "/sys/class/net/${INTERFACE}/statistics/rx_bytes"
-read tx < "/sys/class/net/${INTERFACE}/statistics/tx_bytes"
+read -r rx <"/sys/class/net/$INTERFACE/statistics/rx_bytes"
+read -r tx <"/sys/class/net/$INTERFACE/statistics/tx_bytes"
+now=$(date +%s)
 
-time="$(date +%s)"
-
-if ! [[ -f "${path}" ]]; then
-  echo "${time} ${rx} ${tx}" > "${path}"
-  chmod 0600 "${path}"
+if [[ ! -f $state ]]; then
+    echo "$now $rx $tx" >"$state"
+    chmod 0600 "$state"
 fi
 
-read old < "${path}"
-echo "${time} ${rx} ${tx}" > "${path}"
+read -r old <"$state"
+echo "$now $rx $tx" >"$state"
 
-old=(${old//;/ })
-time_diff=$(( $time - ${old[0]} ))
+read -ra old <<<"${old//;/ }"
+time_diff=$((now - ${old[0]:-now}))
+[[ $time_diff -gt 0 ]] || exit 0
 
-[[ "${time_diff}" -gt 0 ]] || exit
+rx_rate=$(((rx - ${old[1]:-rx}) / time_diff))
+tx_rate=$(((tx - ${old[2]:-tx}) / time_diff))
 
-rx_diff=$(( $rx - ${old[1]} ))
-tx_diff=$(( $tx - ${old[2]} ))
-rx_rate=$(( $rx_diff / $time_diff ))
-tx_rate=$(( $tx_diff / $time_diff ))
+fmt_rate() {
+    local kib=$(($1 >> 10))
+    if hash bc 2>/dev/null && (($1 > 1048576)); then
+        printf '%sM' "$(echo "scale=1; $kib / 1024" | bc)"
+    else
+        printf '%sK' "$kib"
+    fi
+}
 
-echo -n "$INLABEL"
-rx_kib=$(( $rx_rate >> 10 ))
-if hash bc 2>/dev/null && [[ "$rx_rate" -gt 1048576 ]]; then
-  printf '%sM' "`echo "scale=1; $rx_kib / 1024" | bc`"
-else
-  echo -n "${rx_kib}K"
-fi
-
-echo -n " "
-
-echo -n "$OUTLABEL"
-tx_kib=$(( $tx_rate >> 10 ))
-if hash bc 2>/dev/null && [[ "$tx_rate" -gt 1048576 ]]; then
-  printf '%sM\n' "`echo "scale=1; $tx_kib / 1024" | bc`"
-else
-  echo "${tx_kib}K"
-fi
+printf '%s%s %s%s\n' "$INLABEL" "$(fmt_rate "$rx_rate")" "$OUTLABEL" "$(fmt_rate "$tx_rate")"

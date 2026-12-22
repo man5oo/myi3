@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Lists keybindings from the "##" comments above each bindsym in i3/config.
+# Usage: shortcuts [--pager]
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/i3/config"
+[[ -r $CONFIG ]] || die "Missing $CONFIG" 3
+
+keylabel() {   # $mod+Shift+c -> MOD+Shift+C
+    local part out="" parts
+    IFS=+ read -ra parts <<<"$1"
+    for part in "${parts[@]}"; do
+        # shellcheck disable=SC2016  # $mod is literal
+        case "$part" in
+            '$mod') part=MOD ;;
+            Mod1) part=ALT ;;
+            *) if ((${#part} == 1)); then part=${part^^}; else part=${part^}; fi ;;
+        esac
+        out+="${out:+"+"}$part"
+    done
+    printf '%s' "$out"
+}
+
+list() {
+    local line desc="" label="" rest key
+    while IFS= read -r line; do
+        case "$line" in
+            '##---'*) echo; desc=""; label="" ;;
+            '## '*)
+                desc=${line#\#\# }
+                label=""
+                if [[ $desc == \[*\]\ * ]]; then
+                    label=${desc%%\]*}
+                    label=${label#\[}
+                    desc=${desc#*\] }
+                fi
+                ;;
+            bindsym*)
+                if [[ -n $desc ]]; then
+                    rest=${line#bindsym }
+                    while [[ $rest == --* ]]; do rest=${rest#* }; done
+                    key=${rest%% *}
+                    [[ -n $label ]] || label=$(keylabel "$key")
+                    printf '%-24s%s\n' "$label" "$desc"
+                fi
+                desc=""; label=""
+                ;;
+            *) desc=""; label="" ;;
+        esac
+    done <"$CONFIG"
+}
+
+if [[ ${1:-} == --pager ]]; then list | less -R; else list; fi

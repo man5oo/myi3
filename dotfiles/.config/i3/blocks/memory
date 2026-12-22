@@ -1,9 +1,14 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
+# Memory use (BLOCK_INSTANCE=swap for swap). Env: PERCENT=true|false.
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
 TYPE="${BLOCK_INSTANCE:-mem}"
 PERCENT="${PERCENT:-true}"
 
-awk -v type=$TYPE -v percent=$PERCENT '
+awk -v type="$TYPE" -v percent="$PERCENT" -v danger="$DANGER" -v warn="$WARNING" '
 /^MemTotal:/ {
 	mem_total=$2
 }
@@ -43,11 +48,11 @@ END {
 	}
 	printf("%.f%%\n", pct)
 	if (pct > 80) {
-		print("#F28B82")
+		print(danger)
 	} else if (pct > 60) {
-		print("#FDD663")
+		print(warn)
 	} else if (pct > 40) {
-		print("#FDD663")
+		print(warn)
 	}
 }
 ' /proc/meminfo

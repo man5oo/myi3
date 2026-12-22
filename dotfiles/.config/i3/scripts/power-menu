@@ -1,78 +1,61 @@
 #!/usr/bin/env bash
+# Power menu. Usage: power-menu [-h] [-n]   (-n: skip confirmation)
 
-ROFI_OPTIONS=(-dmenu -i -theme "$HOME/.config/rofi/power-menu.rasi")
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
-enable_confirmation=true
+confirm_enabled=true
 
-usage="$(basename "$0") [-h] [-c] -- display a rofi menu for shutdown, reboot, lock etc.
-
-where:
-    -h  show this help text
-    -c  ask for user confirmation
-
-This script depends on:
-  - systemd,
-  - i3,
-  - rofi."
-
-while getopts "hc" option; do
-  case "${option}" in
-    h) echo "${usage}"
-       exit 0
-       ;;
-    c) enable_confirmation=true
-       ;;
-    *) exit 1
-       ;;
-  esac
+while getopts "hnc" option; do
+    case "$option" in
+        h) sed -n '2p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        n) confirm_enabled=false ;;
+        c) confirm_enabled=true ;;
+        *) exit 2 ;;
+    esac
 done
 
-command -v systemctl &> /dev/null || exit 1
+require systemctl i3-msg rofi
 
-# Entries, shown in this order:  "label shown in rofi|confirm|command"
-#   - label:   anything you like (icon, text); never used for matching
-#   - confirm: "confirm" to ask Yes/No first, empty to run immediately
-#   - command: run through i3; empty = do nothing (Cancel)
+# "label|confirm|command"; empty command = cancel
 entries=(
   "   Shutdown|confirm|systemctl poweroff"
   "   Reboot|confirm|systemctl reboot"
   "󰤄   Suspend|confirm|systemctl suspend"
-  "   Lock||$HOME/.config/i3/scripts/i3lock"
+  "   Lock||$MYI3_SCRIPTS/i3lock"
   "   Logout|confirm|i3-msg exit"
 )
 
-# Split entry $1 into $label, $confirm and $cmd
 parse_entry() {
-  IFS='|' read -r label confirm cmd <<< "${entries[$1]}"
+    # shellcheck disable=SC2034
+    IFS='|' read -r label confirm cmd <<<"${entries[$1]}"
 }
 
 run_command() {
-  i3-msg -q "exec --no-startup-id ${cmd}"
+    i3-msg -q "exec --no-startup-id ${cmd}"
 }
-
-
 
 ask_confirmation() {
-  local answer
-  answer=$(printf '%s\n' "Yes" "No" \
-    | rofi "${ROFI_OPTIONS[@]}" -format i \
-		-theme-str 'entry { placeholder: "Are you sure?"; }' \
-        -theme-str 'listview { lines: 2; }' \
-        -theme-str 'window { width: 250px; }')
-  [[ "${answer}" == 0 ]] && run_command
+    local answer
+    answer=$(printf '%s\n' "Yes" "No" |
+        rofi_menu power-menu "Confirm" \
+            -theme-str 'entry { placeholder: "Are you sure?"; }' \
+            -theme-str 'listview { lines: 2; }' \
+            -theme-str 'window { width: 250px; }')
+    [[ $answer == 0 ]] && run_command
 }
 
-# Show only the labels; rofi returns the 0-based index of the selected row.
-index=$(for entry in "${entries[@]}"; do printf '%s\n' "${entry%%|*}"; done \
-  | rofi "${ROFI_OPTIONS[@]}" -p "Power" -format i)
+index=$(for entry in "${entries[@]}"; do printf '%s\n' "${entry%%|*}"; done |
+    rofi_menu power-menu "Power")
 
-[[ -n "${index}" ]] || exit 0   # Esc
+[[ $index =~ ^[0-9]+$ ]] || exit 0   # Esc
 
-parse_entry "${index}"
-[[ -n "${cmd}" ]] || exit 0     # Cancel
+parse_entry "$index"
+[[ -n $cmd ]] || exit 0              # cancel
 
-if [[ "${enable_confirmation}" == true && -n "${confirm}" ]]; then
-  ask_confirmation
+if [[ $confirm_enabled == true && -n $confirm ]]; then
+    ask_confirmation
 else
-  run_command
+    run_command
 fi

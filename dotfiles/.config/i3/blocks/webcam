@@ -1,16 +1,16 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Webcam in use (fuser on the device).
 
-RED=$(tput setaf 1)
-NC=$(tput sgr0)
-device=${BLOCK_INSTANCE:-/dev/video0} 
-if [[ -c "${device}" ]]; then   
- if [[ "$(fuser "$device")" != "" ]]; then     
-  echo " "     
-  echo " "     
-  echo ""   
- else     
-  echo " "     
-  echo " "     
-  echo "#F28B82"   
- fi 
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+
+device=${BLOCK_INSTANCE:-$WEBCAM}
+
+if [[ -c $device ]]; then
+    if [[ -n "$(fuser "$device" 2>/dev/null)" ]]; then
+        block_out " " " " ""
+    else
+        block_out " " " " "$DANGER"
+    fi
 fi

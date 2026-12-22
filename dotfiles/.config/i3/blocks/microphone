@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
-SOURCE="@DEFAULT_AUDIO_SOURCE@"
+# Default input level and mute state. Signal: microphone.
+# Left: mixer. Right: mute. Scroll: +/- STEP_MIC.
 
-case $BLOCK_BUTTON in
-  1) wpctl set-volume $SOURCE 5%+ ;;
-  2) wpctl set-mute $SOURCE toggle ;;
-  3) wpctl set-volume $SOURCE 5%- ;;
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+
+case "${BLOCK_BUTTON:-}" in
+    "$BTN_LEFT") launch_terminal "$AUDIO_MIXER" ;;
+    "$BTN_RIGHT") audio_adjust "$AUDIO_SOURCE" mute ;;
+    "$BTN_UP") audio_adjust "$AUDIO_SOURCE" up "$STEP_MIC" ;;
+    "$BTN_DOWN") audio_adjust "$AUDIO_SOURCE" down "$STEP_MIC" ;;
 esac
 
-status=$(wpctl get-volume $SOURCE)
-pct=$(echo "$status" | awk '{printf "%d", $2*100}')
+audio_state "$AUDIO_SOURCE" || exit 0
 
-if [[ "$status" == *MUTED* ]]; then
+if ((AUDIO_MUTED)); then
     echo " "
     echo " "
-    echo "#F28B82"
+    echo "$DANGER"
 else
-    echo " ${pct}%"
-    echo " ${pct}%"
+    echo " ${AUDIO_VOL}%"
+    echo " ${AUDIO_VOL}%"
 fi

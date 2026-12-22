@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
+# Rotate the internal display and the touchscreen mapping (INT_OUTPUT, TOUCHSCREEN).
 
-# myi3 di manuel - v1.0
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
-set -u
-
-DISPLAY_NAME="eDP-1"
-TOUCHSCREEN_NAME="ELAN Touchscreen"
-THEME="$HOME/.config/rofi/orientation-menu.rasi"
-SET_WALLPAPER="$HOME/.config/i3/scripts/set-wallpaper"
+require rofi xrandr xinput
 
 # "label|xrandr rotation|touchscreen matrix"
 entries=(
@@ -17,23 +15,8 @@ entries=(
     "  Inverted|inverted|-1 0 1 0 -1 1 0 0 1"
 )
 
-notify() {
-    if command -v dunstify >/dev/null 2>&1; then
-        dunstify -a orientation "$1" "${2:-}"
-    elif command -v notify-send >/dev/null 2>&1; then
-        notify-send -a orientation "$1" "${2:-}"
-    fi
-}
-
-for cmd in rofi xrandr xinput; do
-    command -v "$cmd" >/dev/null 2>&1 || {
-        notify "Orientation" "Missing dependency: $cmd"
-        exit 1
-    }
-done
-
 # Current rotation, parsed from `xrandr --query`
-current=$(xrandr --query | awk -v out="$DISPLAY_NAME" '
+current=$(xrandr --query | awk -v out="$INT_OUTPUT" '
     $1 == out {
         for (i = 3; i <= NF; i++)
             if ($i ~ /^[0-9]+x[0-9]+\+[0-9]+\+[0-9]+$/) {
@@ -50,28 +33,27 @@ for entry in "${entries[@]}"; do
     labels+="${entry%%|*}"$'\n'
 done
 
-index=$(printf '%s' "$labels" | rofi -dmenu -i -no-custom -format i \
-    -p "Orientation" \
-    -mesg "Orientation: $current" \
-    -theme "$THEME" ) || exit 0
+index=$(printf '%s' "$labels" | rofi_menu orientation-menu "Orientation" \
+    -mesg "Orientation: $current") || exit 0
 
 [[ "$index" =~ ^[0-9]+$ ]] && (( index < ${#entries[@]} )) || exit 0
 
 IFS='|' read -r label rotation matrix <<< "${entries[index]}"
 
-xrandr --output "$DISPLAY_NAME" --rotate "$rotation" || {
+xrandr --output "$INT_OUTPUT" --rotate "$rotation" || {
     notify "Orientation" "Display rotation failed"
     exit 1
 }
 
 # Touchscreen mapping (works even if the device is currently disabled)
-if id=$(xinput list --id-only "$TOUCHSCREEN_NAME" 2>/dev/null); then
+if id=$(touch_id) && [[ -n $id ]]; then
     # $matrix is intentionally unquoted: xinput wants 9 separate arguments
+    # shellcheck disable=SC2086
     xinput set-prop "$id" "Coordinate Transformation Matrix" $matrix ||
         notify "Orientation" "Touchscreen mapping failed"
 fi
 
 # The root window changed size: redraw the wallpaper
-[[ -x "$SET_WALLPAPER" ]] && "$SET_WALLPAPER" >/dev/null 2>&1
+[[ -x "$MYI3_SCRIPTS/set-wallpaper" ]] && "$MYI3_SCRIPTS/set-wallpaper" >/dev/null 2>&1
 
 notify "Orientation" "${label#*  }"

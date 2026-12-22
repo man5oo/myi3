@@ -1,48 +1,39 @@
-#!/bin/bash
-# Source: http://askubuntu.com/a/450136
+#!/usr/bin/env bash
+# CPU usage since the last run (/proc/stat). Exit 33 above URGENT_VALUE %.
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
 URGENT_VALUE=90
+STATE="${XDG_RUNTIME_DIR:-/tmp}/i3blocks-cpu.$UID"
 
-PREV_TOTAL=0
-PREV_IDLE=0
-
-cpuFile="/tmp/.cpu"
-
-if [[ -f "${cpuFile}" ]]; then
-  fileCont=$(cat "${cpuFile}")
-  PREV_TOTAL=$(echo "${fileCont}" | head -n 1)
-  PREV_IDLE=$(echo "${fileCont}" | tail -n 1)
+PREV_TOTAL="" PREV_IDLE=""
+if [[ -r $STATE ]]; then
+    { read -r PREV_TOTAL; read -r PREV_IDLE; } <"$STATE"
 fi
 
-CPU=(`cat /proc/stat | grep '^cpu '`) # Get the total CPU statistics.
-unset CPU[0]                          # Discard the "cpu" prefix.
-IDLE=${CPU[4]}                        # Get the idle CPU time.
+read -ra CPU < <(grep '^cpu ' /proc/stat)
+unset 'CPU[0]'
+IDLE=${CPU[4]}
 
-# Calculate the total CPU time.
 TOTAL=0
-
 for VALUE in "${CPU[@]:0:4}"; do
-  let "TOTAL=$TOTAL+$VALUE"
+    TOTAL=$((TOTAL + VALUE))
 done
 
-if [[ "${PREV_TOTAL}" != "" ]] && [[ "${PREV_IDLE}" != "" ]]; then
-  # Calculate the CPU usage since we last checked.
-  let "DIFF_IDLE=$IDLE-$PREV_IDLE"
-  let "DIFF_TOTAL=$TOTAL-$PREV_TOTAL"
-  let "DIFF_USAGE=(1000*($DIFF_TOTAL-$DIFF_IDLE)/$DIFF_TOTAL+5)/10"
-  echo "${DIFF_USAGE}%"
-  echo "${DIFF_USAGE}%"
-  echo "#E8EAED"
+DIFF_USAGE=0
+if [[ $PREV_TOTAL =~ ^[0-9]+$ && $PREV_IDLE =~ ^[0-9]+$ ]] && ((TOTAL > PREV_TOTAL)); then
+    DIFF_IDLE=$((IDLE - PREV_IDLE))
+    DIFF_TOTAL=$((TOTAL - PREV_TOTAL))
+    DIFF_USAGE=$(((1000 * (DIFF_TOTAL - DIFF_IDLE) / DIFF_TOTAL + 5) / 10))
+    block_out "${DIFF_USAGE}%" "${DIFF_USAGE}%" "$FG"
 else
-  echo "?"
-  echo "?"
-  echo ""
+    block_out "?" "?" ""
 fi
 
-# Remember the total and idle CPU times for the next check.
-echo "${TOTAL}" > "${cpuFile}"
-echo "${IDLE}" >> "${cpuFile}"
+# remember totals for the next run
+printf '%s\n%s\n' "$TOTAL" "$IDLE" >"$STATE"
 
-if [[ "${DIFF_USAGE}" -gt 0 ]] && [[ "${DIFF_USAGE}" -gt "${URGENT_VALUE}" ]]; then
-  exit 33
-fi
+((DIFF_USAGE > URGENT_VALUE)) && exit 33
+exit 0

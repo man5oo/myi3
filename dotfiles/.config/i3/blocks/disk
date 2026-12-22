@@ -1,16 +1,21 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
+# Free space. Path: DIR > BLOCK_INSTANCE > DISK_PATH. Args: [threshold %] [-n include network disks].
 
-DIR="${DIR:-$BLOCK_INSTANCE}"
-DIR="${DIR:-$HOME}"
-ALERT_LOW="${ALERT_LOW:-$1}"
-ALERT_LOW="${ALERT_LOW:-10}" # color will turn red under this value (default: 10%)
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+
+DIR="${DIR:-${BLOCK_INSTANCE:-$DISK_PATH}}"
+ALERT_LOW="${ALERT_LOW:-${1:-}}"
+ALERT_LOW="${ALERT_LOW:-10}"
 
 LOCAL_FLAG="-l"
-if [ "$1" = "-n" ] || [ "$2" = "-n" ]; then
+if [[ "${1:-}" == "-n" || "${2:-}" == "-n" ]]; then
     LOCAL_FLAG=""
 fi
 
-df -h -P $LOCAL_FLAG "$DIR" | awk -v label="$LABEL" -v alert_low=$ALERT_LOW '
+# shellcheck disable=SC2086  # empty LOCAL_FLAG = no argument
+df -h -P $LOCAL_FLAG "$DIR" | awk -v label="${LABEL:-}" -v alert_low="$ALERT_LOW" -v danger="$DANGER" '
 /\/.*/ {
 	print label $4
 
@@ -24,7 +29,7 @@ df -h -P $LOCAL_FLAG "$DIR" | awk -v label="$LABEL" -v alert_low=$ALERT_LOW '
 END {
 	gsub(/%$/,"",use)
 	if (100 - use < alert_low) {
-		print "#F28B82"
+		print danger
 	}
 }
 '

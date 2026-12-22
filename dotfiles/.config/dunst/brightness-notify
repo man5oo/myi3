@@ -1,21 +1,28 @@
-#!/bin/sh
+#!/usr/bin/env bash
+# Change the brightness (optional), show a notification, refresh the bar. Usage: brightness-notify [up|down]
 
-# myi3 di manuel - v1.0
+set -uo pipefail
+# shellcheck source=../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
-BRIGHT=$(brightnessctl -m | cut -d, -f4 | tr -d '%')
+require brightnessctl
 
-if [ "$BRIGHT" -lt 30 ]; then
-  ICON="display-brightness-low-symbolic"
-elif [ "$BRIGHT" -lt 70 ]; then
-  ICON="display-brightness-medium-symbolic"
+case "${1:-}" in
+    up | down) brightness_adjust "$1" "$STEP_BRIGHTNESS" || exit 1 ;;
+    "") ;;
+    *) echo "usage: ${0##*/} [up|down]" >&2; exit 2 ;;
+esac
+
+bright=$(brightness_pct)
+[[ $bright =~ ^[0-9]+$ ]] || exit 1
+
+if ((bright < 30)); then
+    icon=display-brightness-low-symbolic
+elif ((bright < 70)); then
+    icon=display-brightness-medium-symbolic
 else
-  ICON="display-brightness-high-symbolic"
+    icon=display-brightness-high-symbolic
 fi
 
-/usr/bin/dunstify \
-  -a brightness \
-  -i "$ICON" \
-  -h int:value:"$BRIGHT" \
-  -h int:max:100 \
-  -r 9994 \
-  "Brightness $BRIGHT%"
+notify -a brightness -t brightness -i "$icon" -p "$bright" "Brightness ${bright}%"
+signal_bar backlight

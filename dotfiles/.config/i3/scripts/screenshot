@@ -1,24 +1,17 @@
 #!/usr/bin/env bash
+# Screenshot menu (scrot). Folder: SCREENSHOT_DIR.
 
-set -u
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
-# ============================================================
-# CONFIGURATION
-# ============================================================
-
-SCREENSHOT_DIR="$HOME/Pictures/Screenshots"
-ROFI_THEME="$HOME/.config/rofi/screenshot.rasi"
-
-SCROT="scrot"
-ROFI="rofi"
+require scrot rofi
+mkdir -p "$SCREENSHOT_DIR" || die "Cannot create folder: $SCREENSHOT_DIR"
 
 ROFI_CLOSE_DELAY="0.3"
 
-# ------------------------------------------------------------
-# MENU LABELS
 # Customize these labels freely (including Nerd Font glyphs).
 # Do NOT change the internal mode values.
-# ------------------------------------------------------------
 
 LABEL_FULLSCREEN="   Full screen"
 LABEL_ACTIVE_WINDOW="󰖯   Active window"
@@ -31,53 +24,18 @@ LABEL_DELAY_3="3 seconds"
 LABEL_DELAY_5="5 seconds"
 LABEL_DELAY_10="10 seconds"
 
-# ============================================================
-# FUNCTIONS
-# ============================================================
-
-notify() {
-    local title="$1"
-    local message="$2"
-
-    if command -v dunstify >/dev/null 2>&1; then
-        dunstify "$title" "$message"
-    elif command -v notify-send >/dev/null 2>&1; then
-        notify-send "$title" "$message"
-    fi
-}
-
 fail() {
     notify "Screenshot error" "$1"
     exit 1
 }
 
-#~ show_menu() {
-    #~ local prompt="$1"
-    #~ shift
-
-    #~ printf '%s\n' "$@" |
-        #~ "$ROFI" -dmenu -i -no-custom \
-        #~ -p "$prompt" \
-        #~ -theme "$ROFI_THEME" \
-        #~ -theme-str 'entry {placeholder: "Select options";}'
-#~ }
-
+# show_menu PROMPT LINES ENTRY...: prints the chosen index (empty LINES = theme decides)
 show_menu() {
-    local prompt="$1"
-    local lines="$2"
+    local prompt="$1" lines="$2"
     shift 2
-
-    local -a extra=()
-    if [[ -n "$lines" ]]; then
-        extra=(-theme-str "listview { lines: $lines; }")
-    fi
-
-    printf '%s\n' "$@" |
-        "$ROFI" -dmenu -i -no-custom \
-        -p "$prompt" \
-        -theme "$ROFI_THEME" \
-        -theme-str 'entry {placeholder: "Select options";}' \
-        "${extra[@]}"
+    local -a extra=(-theme-str 'entry {placeholder: "Select options";}')
+    [[ -n $lines ]] && extra+=(-theme-str "listview { lines: $lines; }")
+    printf '%s\n' "$@" | rofi_menu screenshot "$prompt" "${extra[@]}"
 }
 
 make_output_path() {
@@ -130,7 +88,7 @@ capture() {
 
     sleep "$ROFI_CLOSE_DELAY"
 
-    if ! "$SCROT" "${options[@]}" "$output"; then
+    if ! scrot "${options[@]}" "$output"; then
         rm -f -- "$output"
         notify "Screenshot cancelled" "No screenshot was saved."
         return 1
@@ -145,11 +103,7 @@ capture() {
     fi
 }
 
-# ============================================================
-# MAIN MENU
-# ============================================================
-
-choice=$(show_menu "Screenshot" ""\
+choice=$(show_menu "Screenshot" "" \
     "$LABEL_FULLSCREEN" \
     "$LABEL_ACTIVE_WINDOW" \
     "$LABEL_REGION" \
@@ -158,44 +112,33 @@ choice=$(show_menu "Screenshot" ""\
     "$LABEL_DELAYED") || exit 0
 
 case "$choice" in
-    "$LABEL_FULLSCREEN")
-        capture fullscreen
-        ;;
-    "$LABEL_ACTIVE_WINDOW")
-        capture active-window
-        ;;
-    "$LABEL_REGION")
-        capture region
-        ;;
-    "$LABEL_WINDOW")
-        capture window
-        ;;
-    "$LABEL_ALL_MONITORS")
-        capture all-monitors
-        ;;
-    "$LABEL_DELAYED")
-
-        delayed_choice=$(show_menu "Delayed capture" 3\
+    0) capture fullscreen ;;
+    1) capture active-window ;;
+    2) capture region ;;
+    3) capture window ;;
+    4) capture all-monitors ;;
+    5)
+        delayed_choice=$(show_menu "Delayed capture" 3 \
             "$LABEL_FULLSCREEN" \
             "$LABEL_ACTIVE_WINDOW" \
             "$LABEL_ALL_MONITORS") || exit 0
 
         case "$delayed_choice" in
-            "$LABEL_FULLSCREEN") mode=fullscreen ;;
-            "$LABEL_ACTIVE_WINDOW") mode=active-window ;;
-            "$LABEL_ALL_MONITORS") mode=all-monitors ;;
+            0) mode=fullscreen ;;
+            1) mode=active-window ;;
+            2) mode=all-monitors ;;
             *) exit 0 ;;
         esac
 
-        delay_choice=$(show_menu "Delay" 3\
+        delay_choice=$(show_menu "Delay" 3 \
             "$LABEL_DELAY_3" \
             "$LABEL_DELAY_5" \
             "$LABEL_DELAY_10") || exit 0
 
         case "$delay_choice" in
-            "$LABEL_DELAY_3") delay=3 ;;
-            "$LABEL_DELAY_5") delay=5 ;;
-            "$LABEL_DELAY_10") delay=10 ;;
+            0) delay=3 ;;
+            1) delay=5 ;;
+            2) delay=10 ;;
             *) exit 0 ;;
         esac
 

@@ -1,36 +1,17 @@
 #!/usr/bin/env bash
+# Quick launcher: config, monitors, packages, system tools, mixer, keybindings.
 
 set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
-# ============================================================
-# CONFIGURATION
-# ============================================================
+CONFIG_MENU="$MYI3_SCRIPTS/config-menu"
+POWER_PROFILE="$MYI3_SCRIPTS/power-profile"
+MULTI_MONITOR="$MYI3_SCRIPTS/multi-monitor"
 
-ROFI="rofi"
-THEME="$HOME/.config/rofi/menu.rasi"
+SHORTCUTS="$MYI3_SCRIPTS/shortcuts"
 
-TERMINAL="alacritty"
-CONFIG_MENU="$HOME/.config/i3/scripts/config-menu"
-POWER_PROFILE="$HOME/.config/i3/scripts/power-profile"
-
-# Audio mixer
-AUDIO_MIXER="pulsemixer"
-
-# Keybindings text file
-KEYBINDINGS_FILE="$HOME/.config/i3/shortcuts.md"
-KEYBINDINGS_PAGER="less"
-
-# Optional notification command.
-# Leave empty for automatic detection.
-NOTIFICATION_CMD=""
-
-# ------------------------------------------------------------
-# MENU ENTRIES
-#
-# Add/edit names and icons here.
-# Keep the same order as ENTRY_IDS.
-# ------------------------------------------------------------
-
+# ENTRY_NAMES and ENTRY_ICONS follow the order of ENTRY_IDS.
 ENTRY_IDS=(
     "config"
     "monitor"
@@ -46,12 +27,12 @@ ENTRY_IDS=(
 ENTRY_NAMES=(
     "Edit Configuration"
     "Monitors Configuration"
-    "Package Manager" #pacseek
-    "System Monitor" #htop
+    "Package Manager"
+    "System Monitor"
     "Audio Mixer"
     "Keybindings"
     "Power Profile"
-    "About" #fasfetch
+    "About"
     "System Logs"
 )
 
@@ -67,36 +48,6 @@ ENTRY_ICONS=(
     "󰦖 "
 )
 
-# ============================================================
-# FUNCTIONS
-# ============================================================
-
-notify() {
-    local title="$1"
-    local message="$2"
-
-    if [[ -n "$NOTIFICATION_CMD" ]] &&
-       command -v "$NOTIFICATION_CMD" >/dev/null 2>&1; then
-
-        "$NOTIFICATION_CMD" "$title" "$message" >/dev/null 2>&1
-
-    elif command -v dunstify >/dev/null 2>&1; then
-
-        dunstify "$title" "$message" >/dev/null 2>&1
-
-    elif command -v notify-send >/dev/null 2>&1; then
-
-        notify-send "$title" "$message" >/dev/null 2>&1
-
-    else
-        printf '%s: %s\n' "$title" "$message" >&2
-    fi
-}
-
-# ------------------------------------------------------------
-# VALIDATE MENU
-# ------------------------------------------------------------
-
 check_entries() {
     local count="${#ENTRY_IDS[@]}"
 
@@ -109,14 +60,10 @@ check_entries() {
     fi
 }
 
-# ------------------------------------------------------------
-# SHOW ROFI MENU
-# Returns selected index in SELECTED_INDEX.
-# ------------------------------------------------------------
-
 up_time=$(uptime -p | sed 's/^up //')
-message=$(printf '   %s (%s)' "$USER" "$up_time")
+message=$(printf '   %s (%s)' "${USER:-$(id -un)}" "$up_time")
 
+# Sets SELECTED_INDEX.
 show_menu() {
     local -a options=()
     local output
@@ -128,15 +75,7 @@ show_menu() {
 
     if ! output=$(
         printf '%s\n' "${options[@]}" |
-            "$ROFI" \
-                -dmenu \
-                -i \
-                -matching fuzzy \
-                -no-custom \
-                -format i \
-                -p "Quick Launcher" \
-                -theme "$THEME" \
-                -mesg "$message"
+            rofi_menu menu "Quick Launcher" -matching fuzzy -mesg "$message"
     ); then
         return 1
     fi
@@ -147,35 +86,10 @@ show_menu() {
     return 0
 }
 
-# ------------------------------------------------------------
-# CHECK TERMINAL
-# ------------------------------------------------------------
-
-check_terminal() {
-    if ! command -v "$TERMINAL" >/dev/null 2>&1; then
-        notify "Quick Launcher" "Terminal not found: $TERMINAL"
-        return 1
-    fi
-}
-
-# ------------------------------------------------------------
-# LAUNCH IN NEW TERMINAL
-# ------------------------------------------------------------
-
-launch_terminal() {
-    check_terminal || return 1
-
-    nohup "$TERMINAL" -e "$@" >/dev/null 2>&1 &
-}
-
-# ------------------------------------------------------------
-# LAUNCH IN TERMINAL AND KEEP OPEN
-# ------------------------------------------------------------
-
 launch_hold() {
-    check_terminal || return 1
+    require_terminal || return 1
 
-    nohup "$TERMINAL" -e bash -lc '
+    detach "$TERMINAL" -e bash -lc '
         "$@"
         status=$?
 
@@ -185,12 +99,8 @@ launch_hold() {
         IFS= read -r -n 1 -s _
 
         exit "$status"
-    ' quick-launcher "$@" >/dev/null 2>&1 &
+    ' quick-launcher "$@"
 }
-
-# ============================================================
-# LAUNCH ACTIONS
-# ============================================================
 
 launch_entry() {
     local index="$1"
@@ -198,102 +108,50 @@ launch_entry() {
 
     case "$id" in
 
-        # ----------------------------------------------------
-        # CONFIG MENU
-        # ----------------------------------------------------
-
         config)
-            if [[ ! -x "$CONFIG_MENU" ]]; then
-                notify "Quick Launcher" \
-                    "Config Menu not found or not executable"
-                return 1
-            fi
-
-            nohup "$CONFIG_MENU" >/dev/null 2>&1 &
+            [[ -x "$CONFIG_MENU" ]] || { notify "Quick Launcher" "Config Menu not found"; return 1; }
+            detach "$CONFIG_MENU"
             ;;
             
-        # ----------------------------------------------------
-        # MONITORS
-        # ----------------------------------------------------
 
         monitor)
-			bash "$HOME/.config/i3/scripts/multi-monitor" &
-			exit 0
-            ;;            
-        # ----------------------------------------------------
-        # POWER PROFILE
-        # ----------------------------------------------------
-
-        powerprofile)
-            if [[ ! -x "$POWER_PROFILE" ]]; then
-                notify "Quick Launcher" \
-                    "Power Profile not found or not executable"
-                return 1
-            fi
-
-            nohup "$POWER_PROFILE" >/dev/null 2>&1 &
+            [[ -x "$MULTI_MONITOR" ]] || { notify "Quick Launcher" "Monitor script not found"; return 1; }
+            detach "$MULTI_MONITOR"
             ;;
 
-        # ----------------------------------------------------
-        # PACSEEK
-        # ----------------------------------------------------
+        powerprofile)
+            [[ -x "$POWER_PROFILE" ]] || { notify "Quick Launcher" "Power Profile script not found"; return 1; }
+            detach "$POWER_PROFILE"
+            ;;
 
         pacseek)
             check_command "pacseek" "Pacseek" || return 1
             launch_terminal pacseek
             ;;
 
-        # ----------------------------------------------------
-        # HTOP
-        # ----------------------------------------------------
-
         htop)
             check_command "htop" "Htop" || return 1
             launch_terminal htop
             ;;
-
-        # ----------------------------------------------------
-        # FASTFETCH
-        # ----------------------------------------------------
 
         fastfetch)
             check_command "fastfetch" "Fastfetch" || return 1
             launch_hold fastfetch
             ;;
 
-        # ----------------------------------------------------
-        # SYSTEM LOGS
-        # ----------------------------------------------------
-
         logs)
             check_command "journalctl" "System Logs" || return 1
             launch_hold journalctl -f
             ;;
-
-        # ----------------------------------------------------
-        # AUDIO MIXER
-        # ----------------------------------------------------
 
         audio)
             check_command "$AUDIO_MIXER" "Audio Mixer" || return 1
             launch_terminal "$AUDIO_MIXER"
             ;;
 
-        # ----------------------------------------------------
-        # KEYBINDINGS
-        # ----------------------------------------------------
-
         keybindings)
-            if [[ ! -f "$KEYBINDINGS_FILE" ]]; then
-                notify "Quick Launcher" \
-                    "Keybindings file not found: $KEYBINDINGS_FILE"
-                return 1
-            fi
-
-            check_command "$KEYBINDINGS_PAGER" "Keybindings pager" || return 1
-
-            launch_terminal "$KEYBINDINGS_PAGER" \
-                -R "$KEYBINDINGS_FILE"
+            check_command less "Pager" || return 1
+            launch_terminal "$SHORTCUTS" --pager
             ;;
 
         *)
@@ -302,10 +160,6 @@ launch_entry() {
             ;;
     esac
 }
-
-# ------------------------------------------------------------
-# CHECK COMMAND
-# ------------------------------------------------------------
 
 check_command() {
     local command="$1"
@@ -317,17 +171,10 @@ check_command() {
     fi
 }
 
-# ============================================================
-# MAIN
-# ============================================================
+require rofi
 
-if ! command -v "$ROFI" >/dev/null 2>&1; then
-    notify "Quick Launcher" "Rofi not found: $ROFI"
-    exit 1
-fi
-
-if [[ ! -f "$THEME" ]]; then
-    notify "Quick Launcher" "Theme not found: $THEME"
+if [[ ! -f "$MYI3_ROFI_DIR/menu.rasi" ]]; then
+    notify "Quick Launcher" "Theme not found: $MYI3_ROFI_DIR/menu.rasi"
     exit 1
 fi
 

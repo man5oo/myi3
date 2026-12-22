@@ -1,20 +1,11 @@
 #!/usr/bin/env bash
+# Browse ~/.config in rofi and open files in EDITOR.
 
 set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
-# ============================================================
-# CONFIGURATION
-# ============================================================
-
-CONFIG_DIR="$HOME/.config"
-THEME="$HOME/.config/rofi/config-menu.rasi"
-
-ROFI="rofi"
-EDITOR="geany"
-
-# ------------------------------------------------------------
-# GLYPHS
-# ------------------------------------------------------------
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 
 GLYPH_DIR="󰉋"
 GLYPH_FILE="󰈔"
@@ -28,54 +19,6 @@ GLYPH_PARENT="󰁝"
 GLYPH_SEARCH="󰍉"
 
 LABEL_SEARCH="$GLYPH_SEARCH  Search all configs"
-
-# ------------------------------------------------------------
-# ROFI OPTIONS
-# ------------------------------------------------------------
-
-ROFI_OPTIONS=(
-    -dmenu
-    -i
-    -matching fuzzy
-    -no-custom
-    -no-show-icons
-    -theme "$THEME"
-    -format i
-)
-
-# ============================================================
-# FUNCTIONS
-# ============================================================
-
-notify() {
-    local title="$1"
-    local message="$2"
-
-    if command -v dunstify >/dev/null 2>&1; then
-        dunstify "$title" "$message"
-    elif command -v notify-send >/dev/null 2>&1; then
-        notify-send "$title" "$message"
-    fi
-}
-
-# ------------------------------------------------------------
-# FILE GLYPH
-# ------------------------------------------------------------
-
-#~ get_file_glyph() {
-    #~ local filename="${1,,}"
-
-    #~ case "$filename" in
-        #~ *.sh)          printf '%s' "$GLYPH_BASH" ;;
-        #~ *.rasi|*.css)  printf '%s' "$GLYPH_STYLE" ;;
-        #~ *.json)        printf '%s' "$GLYPH_JSON" ;;
-        #~ *.py)          printf '%s' "$GLYPH_PYTHON" ;;
-        #~ *.md|*.txt)    printf '%s' "$GLYPH_MARKDOWN" ;;
-        #~ *.png|*.jpg|*.jpeg|*.webp|*.svg)
-                       #~ printf '%s' "$GLYPH_IMAGE" ;;
-        #~ *)             printf '%s' "$GLYPH_FILE" ;;
-    #~ esac
-#~ }
 
 get_file_glyph() { 
     local filename="${1,,}"
@@ -91,10 +34,7 @@ get_file_glyph() {
     esac
 }
 
-# ------------------------------------------------------------
-# ROFI MENU
 # Returns the selected entry index in ROFI_INDEX.
-# ------------------------------------------------------------
 
 show_menu() {
     local prompt="$1"
@@ -103,7 +43,7 @@ show_menu() {
     local output
 
     if ! output=$(printf '%s\n' "$@" |
-        "$ROFI" "${ROFI_OPTIONS[@]}" -p "$prompt"); then
+        rofi_menu config-menu "$prompt" -matching fuzzy -no-show-icons); then
         return 1
     fi
 
@@ -113,21 +53,13 @@ show_menu() {
     return 0
 }
 
-# ------------------------------------------------------------
-# OPEN FILE
-# ------------------------------------------------------------
-
 open_file() {
     local path="$1"
 
     if [[ -f "$path" ]]; then
-        "$EDITOR" "$path" >/dev/null 2>&1 &
+        detach "$EDITOR" "$path"
     fi
 }
-
-# ------------------------------------------------------------
-# GLOBAL SEARCH
-# ------------------------------------------------------------
 
 global_search() {
     local -a labels=()
@@ -138,7 +70,8 @@ global_search() {
 
     while IFS= read -r -d '' file; do
         relative="${file#"$CONFIG_DIR"/}"
-        glyph=$(get_file_glyph "$file")
+        get_file_glyph "$file"
+        glyph=$REPLY
 
         labels+=("$glyph  $relative")
         paths+=("$file")
@@ -160,10 +93,6 @@ global_search() {
         open_file "${paths[index]}"
     fi
 }
-
-# ------------------------------------------------------------
-# DIRECTORY BROWSER
-# ------------------------------------------------------------
 
 browse_directory() {
     local current_dir="$1"
@@ -206,7 +135,8 @@ browse_directory() {
     # Files
     while IFS= read -r -d '' item; do
         name="${item##*/}"
-        glyph=$(get_file_glyph "$name")
+        get_file_glyph "$name"
+        glyph=$REPLY
 
         labels+=("$glyph  $name")
         paths+=("$item")
@@ -256,12 +186,7 @@ browse_directory() {
     return 0
 }
 
-# ============================================================
-# MAIN
-# ============================================================
-
-command -v "$ROFI" >/dev/null 2>&1 || exit 1
-command -v "$EDITOR" >/dev/null 2>&1 || exit 1
+require rofi "$EDITOR"
 
 [[ -d "$CONFIG_DIR" ]] || exit 1
 

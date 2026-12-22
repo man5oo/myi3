@@ -1,11 +1,10 @@
 acpi
 alacritty
 apple_cursor
-arandr
-autorandr
 base
 base-devel
 batsignal
+bc
 blueman
 bluez
 bluez-utils
@@ -33,7 +32,9 @@ intel-ucode
 iw
 jq
 less
+libnotify
 libpulse
+lm_sensors
 maim
 man-db
 man-pages
@@ -54,6 +55,7 @@ playerctl
 polkit-gnome
 power-profiles-daemon
 psmisc
+pulsemixer
 reflector
 ristretto
 rofi

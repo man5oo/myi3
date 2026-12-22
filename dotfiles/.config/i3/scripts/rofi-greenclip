@@ -1,3 +1,8 @@
-#!/usr/bin/bash
+#!/usr/bin/env bash
+# Clipboard history (greenclip) in rofi.
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
-exec rofi -modi "clipboard:greenclip print" -show clipboard -theme "$HOME/.config/rofi/clip-menu.rasi"
+require rofi greenclip
+exec rofi -modi "clipboard:greenclip print" -show clipboard -theme "$MYI3_ROFI_DIR/clip-menu.rasi"

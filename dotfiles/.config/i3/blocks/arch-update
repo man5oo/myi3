@@ -1,37 +1,22 @@
 #!/usr/bin/env bash
-# arch_update — i3blocks block showing pending Arch Linux updates.
-#
-# Configuration (environment variables, set them in i3blocks.conf):
-#   LABEL          text/glyph shown before the count          (empty)
-#   BASE_COLOR     colour when the system is up to date       (#E8EAED)
-#   UPDATE_COLOR   colour when updates are pending            (#8AB4F8)
-#   ERROR_COLOR    colour when the check fails                (#F28B82)
-#   AUR            true = also count AUR updates (yay/paru)   (false)
-#   QUIET          true = hide the block when up to date      (false)
-#   WATCH          space-separated regexes; matching packages
-#                  are highlighted in the bar, e.g. "linux.* nvidia.*"
-#   NOTIFY         click | always | never                     (click)
-#   MAX_LINES      packages listed in the notification        (10)
-#   CHECK_TIMEOUT  seconds before a check is aborted          (90)
-#
-# Requires: pacman-contrib (checkupdates). Optional: yay or paru, dunst.
+# Pending Arch updates (checkupdates, plus AUR via yay/paru).
+# Env: LABEL BASE_COLOR UPDATE_COLOR ERROR_COLOR AUR(true) QUIET(false) WATCH NOTIFY(click|always|never) MAX_LINES(10) CHECK_TIMEOUT(90)
+# Needs: pacman-contrib.
 
-set -u
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
 LABEL="${LABEL:-}"
-BASE_COLOR="${BASE_COLOR:-#E8EAED}"
-UPDATE_COLOR="${UPDATE_COLOR:-#8AB4F8}"
-ERROR_COLOR="${ERROR_COLOR:-#F28B82}"
+BASE_COLOR="${BASE_COLOR:-$FG}"
+UPDATE_COLOR="${UPDATE_COLOR:-$ACCENT}"
+ERROR_COLOR="${ERROR_COLOR:-$DANGER}"
 AUR="${AUR:-true}"
 QUIET="${QUIET:-false}"
 WATCH="${WATCH:-}"
 NOTIFY="${NOTIFY:-click}"
 MAX_LINES="${MAX_LINES:-10}"
 CHECK_TIMEOUT="${CHECK_TIMEOUT:-90}"
-
-is_true() {
-    case "${1,,}" in 1|t|true|y|yes) return 0 ;; *) return 1 ;; esac
-}
 
 # Notify only on click (default), on every run, or never.
 want_notify() {
@@ -42,18 +27,10 @@ want_notify() {
     esac
 }
 
-# notify <urgency> <icon> <title> [body]
-# The stack tag makes each notification replace the previous one, so
-# "Checking..." is swapped for the result instead of piling up.
-notify() {
-    local urgency=$1 icon=$2 title=$3 body=${4:-}
-    if command -v dunstify >/dev/null 2>&1; then
-        dunstify -a arch_update -u "$urgency" -i "$icon" \
-            -h string:x-dunst-stack-tag:arch_update "$title" "$body"
-    elif command -v notify-send >/dev/null 2>&1; then
-        notify-send -a arch_update -u "$urgency" -i "$icon" \
-            -h string:x-dunst-stack-tag:arch_update "$title" "$body"
-    fi
+# alert <urgency> <icon> <title> [body]
+# Same stack tag: the result replaces "Checking...".
+alert() {
+    notify -u "$1" -i "$2" -- "$3" "${4:-}"
 }
 
 # print_block <colour> <full_text> [short_text]
@@ -65,15 +42,13 @@ print_block() {
 
 # Instant feedback on click: the check can take a few seconds (db sync).
 if [[ -n "${BLOCK_BUTTON:-}" ]] && want_notify; then
-    notify low software-update-available-symbolic "Checking for updates…"
+    alert low software-update-available-symbolic "Checking for updates…"
 fi
 
 # Serialise runs: a click while the hourly check is running must not start
 # a second checkupdates in parallel.
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/arch_update.lock"
 flock -w "$CHECK_TIMEOUT" 9 || exit 0
-
-# ── Fetch updates ────────────────────────────────────────────────────
 
 error=0
 # checkupdates exit codes: 0 = updates found, 2 = none, anything else = error
@@ -95,26 +70,20 @@ if (( ! error )) && is_true "$AUR"; then
     fi
 fi
 
-# ── Error ────────────────────────────────────────────────────────────
-
 if (( error )); then
     print_block "$ERROR_COLOR" "?"
-    want_notify && notify normal dialog-warning-symbolic \
+    want_notify && alert normal dialog-warning-symbolic \
         "Update check failed" \
         "Could not read the package databases (offline, locked, or pacman-contrib missing)."
     exit 0
 fi
 
-# ── Up to date ───────────────────────────────────────────────────────
-
 count=$(grep -c . <<<"$lines")
 if (( count == 0 )); then
     is_true "$QUIET" || print_block "$BASE_COLOR" "0"
-    want_notify && notify low emblem-ok-symbolic "System is up to date"
+    want_notify && alert low emblem-ok-symbolic "System is up to date"
     exit 0
 fi
-
-# ── Updates available ────────────────────────────────────────────────
 
 # Packages matching a WATCH regex get highlighted in the bar.
 matches=""
@@ -139,5 +108,5 @@ if want_notify; then
     (( count == 1 )) && title="1 update available" || title="$count updates available"
     body=$(head -n "$MAX_LINES" <<<"$lines" | sed 's/ -> / → /')
     (( count > MAX_LINES )) && body+=$'\n'"… and $(( count - MAX_LINES )) more"
-    notify normal software-update-available-symbolic "$title" "$body"
+    alert normal software-update-available-symbolic "$title" "$body"
 fi
