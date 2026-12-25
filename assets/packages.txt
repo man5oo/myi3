@@ -1,6 +1,6 @@
 acpi
 alacritty
-apple_cursor
+conky
 base
 base-devel
 batsignal
@@ -9,8 +9,6 @@ blueman
 bluez
 bluez-utils
 brightnessctl
-clipmenu
-dex
 dunst
 efibootmgr
 fastfetch
@@ -24,7 +22,6 @@ gvfs
 htop
 i3-wm
 i3blocks
-i3status
 iio-sensor-proxy
 imagemagick
 intel-gpu-tools
@@ -35,7 +32,6 @@ less
 libnotify
 libpulse
 lm_sensors
-maim
 man-db
 man-pages
 neovim
@@ -44,7 +40,6 @@ networkmanager
 noto-fonts
 noto-fonts-emoji
 pacman-contrib
-pacseek
 papirus-icon-theme
 picom
 pipewire
@@ -59,7 +54,6 @@ pulsemixer
 reflector
 ristretto
 rofi
-rofi-greenclip
 rsync
 scrot
 sysstat
@@ -82,6 +76,7 @@ xdg-user-dirs
 xorg-server
 xorg-xinit
 xorg-xinput
+xorg-xrdb
 xorg-xrandr
 xreader
 xss-lock

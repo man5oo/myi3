@@ -1,4 +1,4 @@
-# myi3 di manuel - v1.0
+# dunst notification daemon.
 
 [global]
     # Colours: dunstrc.d/10-colors.conf (generated)
@@ -46,7 +46,7 @@
 
     markup = full
 
-    
+
     format = "<b>%s</b>\n%b"
     alignment = left
     vertical_alignment = center

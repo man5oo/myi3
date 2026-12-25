@@ -1,6 +1,4 @@
-/* ============================================================
- * myi3 di manuel - v3.0
- * ============================================================ */
+/* Shared rofi settings: font, defaults and colours. Imported by every menu. */
 
 @import "~/.config/rofi/colors.rasi"
 

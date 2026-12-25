@@ -1,4 +1,4 @@
-/* Screenshot menu - uses the shared Rofi configuration and palette. */
+/* Screenshot menu: list only */
 
 @import "config.rasi"
 

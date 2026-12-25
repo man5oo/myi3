@@ -20,7 +20,7 @@ GLYPH_SEARCH="󰍉"
 
 LABEL_SEARCH="$GLYPH_SEARCH  Search all configs"
 
-get_file_glyph() { 
+get_file_glyph() {
     local filename="${1,,}"
     case "$filename" in
         *.sh)         REPLY="$GLYPH_BASH" ;;

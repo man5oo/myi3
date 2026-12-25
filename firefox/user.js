@@ -1,0 +1,14 @@
+user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
+user_pref("browser.uidensity", 1);
+user_pref("browser.tabs.drawInTitlebar", true);
+user_pref("browser.compactmode.show", true);
+user_pref("font.name.sans-serif.x-western", "Roboto");
+user_pref("font.name-list.sans-serif.x-western", "Roboto, Noto Sans, sans-serif");
+user_pref("font.name.monospace.x-western", "Roboto Mono");
+user_pref("ui.systemUsesDarkTheme", 1);
+user_pref("browser.theme.content-theme", 0);
+user_pref("browser.theme.toolbar-theme", 1);
+user_pref("browser.newtabpage.activity-stream.showSponsored", false);
+user_pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false);
+user_pref("browser.newtabpage.activity-stream.feeds.section.topstories", false);
+user_pref("general.smoothScroll", true);

@@ -1,1 +1,4 @@
+apple_cursor
+pacseek
+rofi-greenclip
 i3lock-color

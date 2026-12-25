@@ -1,13 +1,11 @@
-#
-# ~/.bashrc
-#
+# Interactive shell: aliases and prompt.
 
 [[ $- != *i* ]] && return
 
 alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 alias pacup='sudo pacman -Syu'
-alias pacrm='sudo pacman -Rns -'
+alias pacrm='sudo pacman -Rns'
 alias pacorph='pacman -Qtdq | sudo pacman -Rns -'
 #alias dot='/usr/bin/git --git-dir=$HOME/.dotfiles/ --work-tree=$HOME'
 

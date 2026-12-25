@@ -1,4 +1,4 @@
-/* Power profile selector: battery information + profile list */
+/* Screen orientation selector: message + list */
 
 @import "config.rasi"
 

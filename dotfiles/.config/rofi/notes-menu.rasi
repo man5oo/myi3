@@ -1,0 +1,16 @@
+/* Notes list: search field and list */
+
+@import "config.rasi"
+
+window {
+    width: 600px;
+}
+
+entry {
+    placeholder: "Search notes";
+}
+
+listview {
+    lines:     9;
+    scrollbar: false;
+}

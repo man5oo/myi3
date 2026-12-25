@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # variables are used by the scripts that source this file
 # Shared library: `. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh"`
-# Loads palette.conf and machine.conf. Exit codes: 0 ok, 1 error, 2 usage, 3 missing dependency/file.
+# Loads palette.conf, the palette it selects (palettes/) and machine.conf. Exit codes: 0 ok, 1 error, 2 usage, 3 missing dependency/file.
 # MYI3_LENIENT=1 keeps going without the .conf files (i3lock). DEBUG=1 traces to ~/.cache/myi3/<script>.debug
 
 MYI3_DIR="${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}"
@@ -11,18 +11,22 @@ MYI3_ROFI_DIR="${MYI3_ROFI_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/rofi}"
 MYI3_SCRIPTS="${XDG_CONFIG_HOME:-$HOME/.config}/i3/scripts"
 MYI3_BLOCKS="${XDG_CONFIG_HOME:-$HOME/.config}/i3/blocks"
 
-for _myi3_f in palette machine; do
-    if [ -r "$MYI3_DIR/$_myi3_f.conf" ]; then
+# Config files, in order: palette.conf (selects PALETTE), palettes/$PALETTE.conf, machine.conf.
+_myi3_load() {
+    if [ -r "$1" ]; then
         # shellcheck source=/dev/null
-        . "$MYI3_DIR/$_myi3_f.conf"
+        . "$1"
     elif [ "${MYI3_LENIENT:-0}" = 1 ]; then
-        echo "myi3: missing $MYI3_DIR/$_myi3_f.conf (continuing)" >&2
+        echo "myi3: missing $1 (continuing)" >&2
     else
-        echo "myi3: missing $MYI3_DIR/$_myi3_f.conf" >&2
+        echo "myi3: missing $1" >&2
         exit 3
     fi
-done
-unset _myi3_f
+}
+_myi3_load "$MYI3_DIR/palette.conf"
+_myi3_load "$MYI3_DIR/palettes/${PALETTE:-default}.conf"
+_myi3_load "$MYI3_DIR/machine.conf"
+unset -f _myi3_load
 
 if [ "${DEBUG:-0}" = 1 ]; then
     mkdir -p "$MYI3_CACHE"

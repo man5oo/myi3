@@ -16,7 +16,7 @@
 	"SearchBy": "Name",
 	"CacheExpiry": 10,
 	"DisableCache": false,
-	"ColorScheme": "Monochrome",
+	"ColorScheme": "Custom",
 	"BorderStyle": "Single",
 	"ShowPkgbuildCommand": "curl -s \"{url}\"|less",
 	"ShowPkgbuildInternally": true,

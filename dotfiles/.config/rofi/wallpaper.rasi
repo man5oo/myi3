@@ -1,4 +1,4 @@
-/* myi3 di manuel - v3.0 */
+/* Wallpaper picker with previews */
 
 @import "~/.config/rofi/config.rasi"
 
@@ -11,8 +11,8 @@ mainbox {
     background-color: transparent;
 }
 
-entry  {        
-	placeholder: "Select wallpaper"; 
+entry  {
+	placeholder: "Select wallpaper";
 }
 
 listview {

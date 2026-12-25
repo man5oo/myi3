@@ -1,4 +1,4 @@
-/* Power profile selector: battery information + profile list */
+/* Monitor mode selector: message + list */
 
 @import "config.rasi"
 

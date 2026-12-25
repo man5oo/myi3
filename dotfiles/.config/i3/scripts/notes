@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# Desktop notes, one .txt file per note in NOTES_DIR. Usage: notes [menu|add|new]
+#   menu  list the notes: edit, hide, delete (default)    add  quick one-line note    new  long note in EDITOR
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+
+NOTES_DIR="${NOTES_DIR:-$HOME/Notes}"
+ARCHIVE_DIR="$NOTES_DIR/archive"
+EDITOR_IN_TERMINAL="${EDITOR_IN_TERMINAL:-false}"
+shopt -s nullglob
+
+GLYPH_NOTE="󰎞"
+GLYPH_ADD=""
+GLYPH_QUICK=""
+GLYPH_EDIT=""
+GLYPH_HIDE=""
+GLYPH_SHOW=""
+GLYPH_DELETE=""
+GLYPH_HIDDEN="󰉋"
+
+# Notes are named by creation time, so a plain sort puts the newest first (sort -r).
+list_notes() {
+    local f
+    for f in "$1"/*.txt; do printf '%s\n' "$f"; done | sort -r
+}
+
+new_path() {
+    local base n=0 path
+    base="$NOTES_DIR/$(date +%Y%m%d-%H%M%S)"
+    path="$base.txt"
+    while [[ -e $path || -e $ARCHIVE_DIR/${path##*/} ]]; do
+        n=$((n + 1))
+        path="$base-$n.txt"
+    done
+    printf '%s' "$path"
+}
+
+trim() {
+    local s="${1//$'\t'/ }"
+    s="${s#"${s%%[![:space:]]*}"}"
+    printf '%s' "${s%"${s##*[![:space:]]}"}"
+}
+
+# First non-empty line of the file, shortened.
+note_title() {
+    local line title=""
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=$(trim "$line")
+        [[ -n $line ]] && { title=$line; break; }
+    done <"$1"
+    ((${#title} > 60)) && title="${title:0:59}…"
+    printf '%s' "${title:-(empty)}"
+}
+
+# Escape text for a rofi message (pango markup).
+esc() {
+    local s="${1//&/&amp;}"
+    s="${s//</&lt;}"
+    printf '%s' "${s//>/&gt;}"
+}
+
+# pick THEME PROMPT [rofi args]: entries on stdin, prints the chosen index; fails on Esc.
+pick() {
+    local out
+    out=$(rofi_menu "$@") || return 1
+    [[ $out =~ ^[0-9]+$ ]] || return 1
+    printf '%s' "$out"
+}
+
+confirm() {
+    local answer
+    answer=$(printf '%s\n' "Yes" "No" |
+        pick menu "Delete" -mesg "Delete: $(esc "$1")" \
+            -theme-str 'listview { lines: 2; }' -theme-str 'window { width: 400px; }') || return 1
+    [[ $answer == 0 ]]
+}
+
+open_editor() {
+    local editor="${EDITOR:-}"
+    if [[ -z $editor ]] || ! command -v "$editor" >/dev/null 2>&1; then
+        die "editor not found: ${editor:-EDITOR is not set in machine.conf}" 3
+    fi
+    if is_true "$EDITOR_IN_TERMINAL"; then
+        launch_terminal "$editor" "$1"
+    else
+        detach "$editor" "$1"
+    fi
+}
+
+add_quick() {
+    local text path
+    local -a theme=()
+    [[ -f $MYI3_ROFI_DIR/notes-add.rasi ]] && theme=(-theme "$MYI3_ROFI_DIR/notes-add.rasi")
+    text=$(rofi -dmenu -p "Note" "${theme[@]}" </dev/null) || return 0
+    text=$(trim "$text")
+    [[ -n $text ]] || return 0
+    path=$(new_path)
+    printf '%s\n' "$text" >"$path" || die "cannot write $path"
+    notify -a Notes -i accessories-text-editor -t notes -T 3000 -- "Note added" "$text"
+}
+
+new_long() {
+    local path
+    path=$(new_path)
+    : >"$path" || die "cannot write $path"
+    open_editor "$path"
+}
+
+# note_actions FILE active|hidden
+note_actions() {
+    local file="$1" state="$2" title idx
+    local -a labels=("$GLYPH_EDIT  Edit")
+    title=$(note_title "$file")
+    if [[ $state == active ]]; then
+        labels+=("$GLYPH_HIDE  Hide from desktop")
+    else
+        labels+=("$GLYPH_SHOW  Show on desktop")
+    fi
+    labels+=("$GLYPH_DELETE  Delete")
+
+    idx=$(printf '%s\n' "${labels[@]}" | pick menu "Note" -mesg "$(esc "$title")") || return 0
+    case $idx in
+        0) open_editor "$file" ;;
+        1) if [[ $state == active ]]; then
+               mkdir -p "$ARCHIVE_DIR" && mv -n -- "$file" "$ARCHIVE_DIR/" &&
+                   notify -a Notes -t notes -T 3000 -- "Note hidden" "$title"
+           else
+               mv -n -- "$file" "$NOTES_DIR/" && notify -a Notes -t notes -T 3000 -- "Note shown" "$title"
+           fi ;;
+        2) confirm "$title" && rm -f -- "$file" && notify -a Notes -t notes -T 3000 -- "Note deleted" "$title" ;;
+    esac
+}
+
+hidden_menu() {
+    local -a files labels=()
+    local f idx
+    mapfile -t files < <(list_notes "$ARCHIVE_DIR")
+    for f in "${files[@]}"; do labels+=("$GLYPH_NOTE  $(note_title "$f")"); done
+    idx=$(printf '%s\n' "${labels[@]}" | pick notes-menu "Hidden notes") || return 0
+    [[ -n ${files[idx]:-} ]] && note_actions "${files[idx]}" hidden
+}
+
+main_menu() {
+    local -a files labels
+    local f idx hidden
+    mapfile -t files < <(list_notes "$NOTES_DIR")
+    hidden=$(list_notes "$ARCHIVE_DIR" | grep -c .)
+    labels=("$GLYPH_ADD  New note (editor)" "$GLYPH_QUICK  Quick note")
+    for f in "${files[@]}"; do labels+=("$GLYPH_NOTE  $(note_title "$f")"); done
+    ((hidden > 0)) && labels+=("$GLYPH_HIDDEN  Hidden notes ($hidden)")
+
+    idx=$(printf '%s\n' "${labels[@]}" | pick notes-menu "Notes") || return 0
+    case $idx in
+        0) new_long ;;
+        1) add_quick ;;
+        *) if ((idx - 2 < ${#files[@]})); then
+               note_actions "${files[idx - 2]}" active
+           elif ((hidden > 0)); then
+               hidden_menu
+           fi ;;
+    esac
+}
+
+case "${1:-menu}" in
+    -h | --help) sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    menu | add | new) ;;
+    *) echo "Usage: notes [menu|add|new]" >&2; exit 2 ;;
+esac
+
+require rofi
+mkdir -p "$NOTES_DIR" || die "cannot create $NOTES_DIR"
+# Notes created with "new" and never written to are removed after a day.
+find "$NOTES_DIR" -maxdepth 1 -name '*.txt' -size 0 -mmin +1440 -delete 2>/dev/null
+
+case "${1:-menu}" in
+    menu) main_menu ;;
+    add) add_quick ;;
+    new) new_long ;;
+esac
+exit 0

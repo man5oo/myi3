@@ -42,7 +42,7 @@ END {
 		pct=used/total*100
 	}
 	if (percent == "true" ) {
-		printf(" %.f%%\n", pct)    
+		printf(" %.f%%\n", pct)
 	} else {
 		printf("%.1fG/%.1fG\n", used, total)
 	}

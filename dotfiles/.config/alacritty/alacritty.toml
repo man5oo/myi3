@@ -1,4 +1,4 @@
-# myi3 di manuel - v1.0
+# Alacritty terminal. Colours: colors.toml (generated).
 
 [general]
 import = ["~/.config/alacritty/colors.toml"]

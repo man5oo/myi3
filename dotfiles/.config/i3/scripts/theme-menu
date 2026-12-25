@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Pick a palette from myi3/palettes and apply it: palette.conf, gen-config, i3 colours (xrdb + reload), dunst.
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
+PALETTE_DIR="$MYI3_DIR/palettes"
+PALETTE_CONF="$MYI3_DIR/palette.conf"
+
+# Colour strip shown next to each name.
+swatch() {
+    local file="$1"
+    (
+        # shellcheck source=/dev/null
+        . "$file"
+        local c out=""
+        for c in "${ACCENT:-#888888}" "${DANGER:-#888888}" "${WARNING:-#888888}" "${SUCCESS:-#888888}" "${MAGENTA:-#888888}"; do
+            out+="<span foreground=\"$c\">██</span> "
+        done
+        printf '%s' "$out"
+    )
+}
+
+apply_palette() {
+    local name="$1" previous="${PALETTE:-default}" out hint=""
+
+    set_palette "$name"
+    out=$("$MYI3_DIR/gen-config" 2>&1)
+    case $? in
+        0) ;;
+        4) log "gen-config: $out"
+           hint+=$'Some files were not generated, run gen-config to see which.\n' ;;
+        *) set_palette "$previous"
+           log "gen-config failed: $out"
+           notify -a Theme -u critical -i preferences-desktop-theme -- "Theme not applied" "${out##*$'\n'}"
+           return 1 ;;
+    esac
+
+    if command -v xrdb >/dev/null 2>&1; then
+        xrdb -merge "$CONFIG_DIR/i3/i3-palette" && i3-msg reload >/dev/null 2>&1
+    else
+        hint+=$'xrdb not found: install xorg-xrdb to update the i3 colours.\n'
+    fi
+    command -v dunstctl >/dev/null 2>&1 && dunstctl reload >/dev/null 2>&1
+
+    [[ -n ${FIREFOX_PROFILE:-} ]] && hint+=$'Restart Firefox to see it there.\n'
+    notify -a Theme -i preferences-desktop-theme -T 8000 -- "Theme: $name" "${hint%$'\n'}"
+}
+
+set_palette() {
+    if grep -q '^PALETTE=' "$PALETTE_CONF"; then
+        sed -i "s/^PALETTE=.*/PALETTE=\"$1\"/" "$PALETTE_CONF"
+    else
+        printf 'PALETTE="%s"\n' "$1" >>"$PALETTE_CONF"
+    fi
+}
+
+require rofi
+[[ -w $PALETTE_CONF ]] || die "cannot write $PALETTE_CONF"
+[[ -x $MYI3_DIR/gen-config ]] || die "gen-config not found or not executable in $MYI3_DIR"
+
+names=() labels=()
+for file in "$PALETTE_DIR"/*.conf; do
+    [[ -e $file ]] || continue
+    name=$(basename "$file" .conf)
+    [[ $name =~ ^[A-Za-z0-9_-]+$ ]] || continue
+    mark='<span alpha="1">●</span>'
+    [[ $name == "${PALETTE:-}" ]] && mark="●"
+    names+=("$name")
+    labels+=("$mark  $(swatch "$file") $name")
+done
+
+if ((${#names[@]} == 0)); then
+    notify -a Theme -u critical -- "No palettes" "Nothing in $PALETTE_DIR"
+    exit 1
+fi
+
+choice=$(printf '%s\n' "${labels[@]}" | rofi_menu menu "Theme" -markup-rows) || exit 0
+[[ $choice =~ ^[0-9]+$ ]] && ((choice < ${#names[@]})) || exit 0
+
+apply_palette "${names[choice]}"

@@ -1,5 +1,4 @@
-/* myi3 - Manuel - v3.0
- * Application grid with Apps | Run mode switcher */
+/* Application grid with Apps | Run mode switcher */
 
 @import "config.rasi"
 
