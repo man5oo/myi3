@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Fetch the weather from Open-Meteo into ~/.cache/myi3/weather.txt (read by conky/weather.lua).
+# Does nothing while the data is fresh; -f fetches anyway. Place and units: WEATHER_* in machine.conf.
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+
+WEATHER_CITY="${WEATHER_CITY:-}"
+WEATHER_UNITS="${WEATHER_UNITS:-metric}"
+FORECAST_URL="${WEATHER_FORECAST_URL:-https://api.open-meteo.com/v1/forecast}"
+GEOCODE_URL="${WEATHER_GEOCODE_URL:-https://geocoding-api.open-meteo.com/v1/search}"
+IP_URLS=("${WEATHER_IP_URL1:-https://free.freeipapi.com/api/v1/json}" "${WEATHER_IP_URL2:-https://ipwho.is/}")
+DETECT_HOURS=6                      # how long a place found from the IP address is kept
+REFRESH_MIN=30                      # fetch again when the data is older than this
+
+OUT="$MYI3_CACHE/weather.txt"
+PLACE="$MYI3_CACHE/weather-place.txt"   # one line: source<TAB>latitude<TAB>longitude<TAB>name
+
+force=0
+case "${1:-}" in
+    -h | --help) sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -f | --force) force=1 ;;
+    "") ;;
+    *) echo "usage: ${0##*/} [-f] [-h]" >&2; exit 2 ;;
+esac
+
+# Quiet on purpose: Conky runs this every few minutes.
+if ! command -v curl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+    log "missing curl or jq"
+    exit 3
+fi
+mkdir -p "$MYI3_CACHE"
+
+if [ "$WEATHER_UNITS" = imperial ]; then
+    TEMP_PARAMS=(-d temperature_unit=fahrenheit -d wind_speed_unit=mph)
+    TU="°F" WU="mph"
+else
+    TEMP_PARAMS=()
+    TU="°C" WU="km/h"
+fi
+if [ -n "$WEATHER_CITY" ]; then SOURCE="city:$WEATHER_CITY"; else SOURCE=auto; fi
+
+# Conky calls this every few minutes, so a failed fetch (no network yet) is tried again soon.
+# Fresh data is kept unless the place or the units were changed in machine.conf.
+if [ "$force" = 0 ] && [ -n "$(find "$OUT" -mmin -"$REFRESH_MIN" 2>/dev/null)" ] &&
+    [ "$(cut -f1 "$PLACE" 2>/dev/null)" = "$SOURCE" ] && grep -qxF "temp_unit=$TU" "$OUT"; then
+    exit 0
+fi
+
+get() { curl -fsS --max-time 15 "$@"; }
+
+# Place from the city name: prints "latitude<TAB>longitude<TAB>name".
+geocode() {
+    get -G --data-urlencode "name=$1" -d count=1 -d language=en -d format=json "$GEOCODE_URL" 2>/dev/null |
+        jq -er '.results[0] | select(. != null) | "\(.latitude)\t\(.longitude)\t\(.name)"'
+}
+
+# Place from the IP address: tries each service, prints the same line.
+detect() {
+    local url
+    for url in "${IP_URLS[@]}"; do
+        get "$url" 2>/dev/null |
+            jq -er 'select(.success != false and .latitude != null) | "\(.latitude)\t\(.longitude)\t\(.cityName // .city // .regionName // .region // "Here")"' &&
+            return 0
+    done
+    return 1
+}
+
+# Sets LAT, LON, CITY. A saved place is reused while it is still valid.
+resolve_place() {
+    local source=$SOURCE saved_source="" line=""
+
+    if [ -s "$PLACE" ]; then
+        saved_source=$(cut -f1 "$PLACE")
+        if [ "$saved_source" = "$source" ]; then
+            if [ "$source" != auto ] || [ -n "$(find "$PLACE" -mmin -$((DETECT_HOURS * 60)))" ]; then
+                IFS=$'\t' read -r _ LAT LON CITY <"$PLACE" && return 0
+            fi
+        fi
+    fi
+
+    if [ "$source" = auto ]; then line=$(detect); else line=$(geocode "$WEATHER_CITY"); fi
+    if [ -z "$line" ]; then
+        # No answer: an old place of the same kind is better than nothing.
+        [ "$saved_source" = "$source" ] && IFS=$'\t' read -r _ LAT LON CITY <"$PLACE" && return 0
+        return 1
+    fi
+    printf '%s\t%s\n' "$source" "$line" >"$PLACE"
+    IFS=$'\t' read -r LAT LON CITY <<<"$line"
+}
+
+if ! resolve_place; then
+    log "place not found (${WEATHER_CITY:-auto})"
+    exit 1
+fi
+
+json=$(get -G "$FORECAST_URL" -d "latitude=$LAT" -d "longitude=$LON" \
+    -d current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day \
+    -d daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset \
+    -d forecast_days=5 -d timezone=auto "${TEMP_PARAMS[@]}") || { log "forecast request failed"; exit 1; }
+
+# Flat key=value lines: easy to read from Lua.
+tmp=$(mktemp "$MYI3_CACHE/weather.XXXXXX") || exit 1
+if jq -er --arg city "$CITY" --arg tu "$TU" --arg wu "$WU" --arg now "$(date +%s)" '
+    "updated=\($now)", "city=\($city)", "temp_unit=\($tu)", "wind_unit=\($wu)",
+    "temp=\(.current.temperature_2m)", "feels=\(.current.apparent_temperature)",
+    "humidity=\(.current.relative_humidity_2m)", "code=\(.current.weather_code)",
+    "wind=\(.current.wind_speed_10m)", "is_day=\(.current.is_day)",
+    "sunrise=\(.daily.sunrise[0][11:16])", "sunset=\(.daily.sunset[0][11:16])",
+    (.daily.time | to_entries[] | "d\(.key)_date=\(.value)"),
+    (.daily.weather_code | to_entries[] | "d\(.key)_code=\(.value)"),
+    (.daily.temperature_2m_max | to_entries[] | "d\(.key)_max=\(.value)"),
+    (.daily.temperature_2m_min | to_entries[] | "d\(.key)_min=\(.value)"),
+    (.daily.precipitation_probability_max | to_entries[] | "d\(.key)_rain=\(.value // 0)")
+    ' <<<"$json" >"$tmp" 2>/dev/null; then
+    mv "$tmp" "$OUT"
+else
+    rm -f "$tmp"
+    log "unexpected answer from the forecast service"
+    exit 1
+fi

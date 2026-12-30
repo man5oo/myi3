@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Window overview: every window of every workspace in a two-column rofi grid, ordered by workspace.
+# Enter goes to the window. Edit the CONFIG block below to choose what each cell shows.
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+
+############################ CONFIG ############################
+# One line of the cell per entry (pango markup is not used). Set a template to "" to drop it.
+# Values:  {ws} workspace  {class} program  {instance}  {title}  {output} monitor
+#          {type} window type  {size} WxH  {layout} of the parent container  {marks}
+# Flags (their glyph below when true, nothing otherwise):
+#          {urgent} {sticky} {scratch} {float} {fullscreen} {focused}
+CELL=(
+    "{ws}  {class}"
+    "{output}  {urgent}{sticky}{scratch}"
+    "{title}"
+)
+
+GLYPH_URGENT=" "
+GLYPH_STICKY=" "
+GLYPH_SCRATCH=" "
+GLYPH_FLOAT=" "
+GLYPH_FULLSCREEN=" "
+GLYPH_FOCUSED=" "
+
+SCRATCH_LABEL="scratch"      # shown as {ws} for windows hidden in the scratchpad
+MAX_ROWS=5                   # rows before the list scrolls
+
+# Icon name for programs whose icon is not their lowercased class, e.g. [Google-chrome]="google-chrome".
+declare -A ICON_MAP=()
+################################################################
+
+while (($#)); do
+    case "$1" in
+        -h | --help) sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "usage: ${0##*/} [-h]" >&2; exit 2 ;;
+    esac
+done
+
+require rofi i3-msg jq
+
+tree=$(i3-msg -t get_tree) || die "Unable to read the i3 window tree."
+
+# One line per window, fields separated by \x1f, in workspace order (scratchpad last).
+rows=$(jq -r --arg scratch "$SCRATCH_LABEL" '
+    def leaves($c):
+        if .type == "dockarea" then empty
+        elif (.window? // null) != null then
+            $c + {
+                id: .id, title: (.name // ""),
+                class: (.window_properties.class // ""),
+                instance: (.window_properties.instance // ""),
+                type: (.window_type // ""), w: .rect.width, h: .rect.height,
+                marks: (.marks // []), urgent: .urgent, sticky: (.sticky // false),
+                float: ((.floating // "") | endswith("_on")),
+                fullscreen: ((.fullscreen_mode // 0) != 0),
+                scratch: ((.scratchpad_state // "none") != "none" or $c.ws == "__i3_scratch"),
+                focused: .focused
+            }
+        else
+            (if .type == "output" then $c + {out: .name}
+             elif .type == "workspace" then $c + {ws: .name, num: (.num // -1)}
+             else $c + {lay: .layout} end) as $n
+            | (.nodes[]?, .floating_nodes[]?) | leaves($n)
+        end;
+    def b: if . then "1" else "0" end;
+    [leaves({out: "", ws: "", num: -1, lay: ""})] | to_entries | map(.value + {i: .key})
+    | sort_by([(if .ws == "__i3_scratch" then 2 elif .num >= 0 then 0 else 1 end), .num, .i])
+    | .[]
+    | [ .id, (if .ws == "__i3_scratch" then $scratch else .ws end), .class, .instance, .title,
+        (if (.out | startswith("__")) then "" else .out end), .type, "\(.w)×\(.h)", .lay,
+        (.marks | join(",")),
+        (.urgent | b), (.sticky | b), (.scratch | b), (.float | b),
+        (.fullscreen | b), (.focused | b), ((.ws == "__i3_scratch") | b) ]
+    | map(tostring | gsub("[\n\r\t\u001e\u001f]"; " ")) | join("\u001f")' <<<"$tree") ||
+    die "Unable to list the windows."
+
+if [[ -z "$rows" ]]; then
+    notify "Overview" "No windows"
+    exit 0
+fi
+
+declare -A V=()
+
+# fill TEMPLATE: replace {key} with V[key] and trim; the result is in FILLED.
+fill() {
+    local s="$1" k v
+
+    for k in "${!V[@]}"; do
+        v="${V[$k]}"
+        s=${s//"{$k}"/"$v"}
+    done
+
+    s=${s#"${s%%[![:space:]]*}"}
+    s=${s%"${s##*[![:space:]]}"}
+    FILLED="$s"
+}
+
+# setflag KEY GLYPH VALUE: V[KEY] is the glyph when VALUE is 1, empty otherwise.
+setflag() {
+    V[$1]=""
+    [[ "$3" == 1 ]] && V[$1]="$2"
+}
+
+ids=() hidden=() texts=() icons=()
+selected=0 urgent_rows="" active_rows=""
+
+while IFS=$'\x1f' read -r id ws class instance title output wtype size layout marks \
+    urgent sticky scratch float fullscreen focused hide; do
+
+    V=(
+        [ws]="$ws" [class]="$class" [instance]="$instance" [title]="$title" [output]="$output"
+        [type]="$wtype" [size]="$size" [layout]="$layout" [marks]="$marks"
+    )
+    setflag urgent "$GLYPH_URGENT" "$urgent"
+    setflag sticky "$GLYPH_STICKY" "$sticky"
+    setflag scratch "$GLYPH_SCRATCH" "$scratch"
+    setflag float "$GLYPH_FLOAT" "$float"
+    setflag fullscreen "$GLYPH_FULLSCREEN" "$fullscreen"
+    setflag focused "$GLYPH_FOCUSED" "$focused"
+
+    text=""
+    for line in "${CELL[@]}"; do
+        [[ -n "$line" ]] || continue
+        fill "$line"
+        # An empty line keeps the cells the same height.
+        [[ -n "$FILLED" ]] || FILLED=$'\xc2\xa0'
+        text+="${text:+$'\n'}$FILLED"
+    done
+
+    index=${#ids[@]}
+    [[ "$urgent" == 1 ]] && urgent_rows+="${urgent_rows:+,}$index"
+    [[ "$focused" == 1 ]] && { selected=$index; active_rows="$index"; }
+
+    ids+=("$id")
+    hidden+=("$hide")
+    texts+=("$text")
+    icons+=("${ICON_MAP[$class]:-${class,,}}")
+done <<<"$rows"
+
+rows_shown=$(((${#ids[@]} + 1) / 2))
+((rows_shown <= MAX_ROWS)) || rows_shown=$MAX_ROWS
+
+# -eh: lines per cell. Without it rofi 2.x sizes the cells too low and cuts the text.
+cell_lines=0
+for line in "${CELL[@]}"; do
+    [[ -n "$line" ]] && cell_lines=$((cell_lines + 1))
+done
+((cell_lines > 0)) || cell_lines=1
+
+args=(-sep $'\x1e' -show-icons -eh "$cell_lines" -selected-row "$selected" -theme-str "listview { lines: $rows_shown; }")
+[[ -n "$urgent_rows" ]] && args+=(-u "$urgent_rows")
+[[ -n "$active_rows" ]] && args+=(-a "$active_rows")
+
+choice=$(
+    for i in "${!ids[@]}"; do
+        printf '%s\0icon\x1f%s\x1e' "${texts[i]}" "${icons[i]}"
+    done | pick overview "Windows" "${args[@]}"
+) || exit 0
+
+((choice < ${#ids[@]})) || exit 0
+
+# A window hidden in the scratchpad is shown, any other is focused.
+if [[ "${hidden[choice]}" == 1 ]]; then
+    i3-msg "[con_id=${ids[choice]}] scratchpad show" >/dev/null
+else
+    i3-msg "[con_id=${ids[choice]}] focus" >/dev/null
+fi
+
+exit 0

@@ -59,7 +59,9 @@ fi
 
 short="${LABEL}${B_CAP}% ${icon}"
 full_text=$short
-[[ -n $B_ETA ]] && full_text+=" ($B_ETA)"
+if [[ -n $B_ETA ]]; then
+    full_text+=" ($B_ETA)"
+fi
 block_out "$full_text" "$short" "$color"
 
 [[ ${BLOCK_BUTTON:-} == "$BTN_LEFT" ]] && detach "$MYI3_SCRIPTS/power-profile"

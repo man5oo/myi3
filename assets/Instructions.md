@@ -63,11 +63,24 @@ nothing to build.
 ```
 xdg-user-dirs-update
 mkdir -p ~/Pictures/Wallpapers ~/Pictures/Screenshots
+cp Wallpapers/* ~/Pictures/Wallpapers/
 ```
 
-The repository contains no wallpapers. Copy your own images into `~/Pictures/Wallpapers`.
-`WALLPAPER_DEFAULT` in `machine.conf` (default `wall-3.png`) is used when no wallpaper has been
-picked yet: rename one of your images or change that line.
+`Wallpapers/` holds the default wallpaper, `wall-3.png`: it is `WALLPAPER_DEFAULT` in `machine.conf`, used
+when no wallpaper has been picked yet. Put your own images in `~/Pictures/Wallpapers` as well; `Mod+w`
+lists that folder.
+
+**5b. Keyboard and touchpad (X server)**
+
+`System/` has two X server snippets: Italian keyboard layout (`00-keyboard.conf`) and touchpad with natural
+scrolling and tap to click (`30-touchpad.conf`). They are outside the home folder, so they are copied by hand:
+
+```
+sudo mkdir -p /etc/X11/xorg.conf.d
+sudo cp System/*.conf /etc/X11/xorg.conf.d/
+```
+
+Edit `XkbLayout` in the first file for another layout. They apply at the next login.
 
 **6. Hardware and preferences**
 
@@ -105,8 +118,10 @@ Everything is edited by hand; the only generated files are the colour files list
 | `myi3/palette.conf` | one line, `PALETTE="name"`: the active palette |
 | `myi3/palettes/*.conf` | the palettes (default, nord, gruvbox, catppuccin, tokyonight, dracula) |
 
-Some values appear twice because i3 cannot read shell files: outputs, workspaces and the
-terminal (`i3/config` and `machine.conf`). The colour lines of `i3/config` only hold the
+Some values appear twice because i3 cannot read shell files: outputs, workspaces, the terminal,
+the internal panel mode and the touchscreen name (`i3/config` and `machine.conf`). After changing
+one of them, run `gen-config --check`: it lists the values that differ between the two files
+(it never edits `i3/config`). The colour lines of `i3/config` only hold the
 fallback of the default palette: the real colours come from `i3/i3-palette`, loaded by
 `~/.xinitrc` with `xrdb` (package `xorg-xrdb`).
 
@@ -118,7 +133,7 @@ in `myi3/palette.conf` and run:
 ```
 ~/.config/myi3/gen-config            # write the colour files
 ~/.config/myi3/gen-config --list     # available palettes
-~/.config/myi3/gen-config --check    # exit 1 if the generated files are out of date
+~/.config/myi3/gen-config --check    # exit 1: generated files out of date; exit 5: i3/config and machine.conf disagree
 xrdb -merge ~/.config/i3/i3-palette && i3-msg reload     # i3 colours (the theme menu does this)
 ```
 
@@ -189,12 +204,113 @@ and empty notes are not shown. The cards are redrawn every 5 seconds, so a saved
   the default palette is used.
 - Check that your Conky has Lua cairo support: `conky --version | grep -i cairo`.
 
+### Weather
+
+A weather card on the desktop (top right), drawn by a second Conky (`conky/weather.conf`, started by
+`i3/config`): current temperature, conditions, feels like, today's maximum and minimum, wind,
+humidity, chance of rain and the next four days. It is semi-transparent (needs picom), sits below
+all windows and shows on every workspace. Data: [Open-Meteo](https://open-meteo.com), free, no
+account (credit shown on the card, as their licence asks).
+
+- `myi3/machine.conf`: `WEATHER_CITY` (`"Lyon"`, `"Paris, France"`; empty = the place is found from your IP
+  address and checked again every 6 hours, which with a VPN is the VPN exit) and `WEATHER_UNITS`
+  (`metric` = °C and km/h, `imperial` = °F and mph). The city is looked up once and remembered.
+  A change is applied within 5 minutes, or at once with `~/.config/i3/scripts/weather -f`.
+- `i3/scripts/weather`: downloads the data into `~/.cache/myi3/weather.txt`. Conky runs it every 5 minutes;
+  it downloads only when the data is older than 30 minutes (`REFRESH_MIN`). Without network the last data
+  stays and the card says "old data" after 2 hours. Needs `curl` and `jq`.
+- `conky/weather.lua`: what to show (`SHOW`: feels like, details, sunrise/sunset, forecast, credit), number of
+  forecast days, the look (`STYLE`: font, sizes, `alpha` of the background) and all texts (`TEXT`, `CONDITIONS`,
+  day names) at the top, so it can be translated. The icons are Nerd Font glyphs (package
+  `ttf-jetbrains-mono-nerd`, `icon_font` in `STYLE`). Colours come from `conky/colors.lua` like the notes.
+- `conky/weather.conf`: position and size. The notes are drawn at the top left and the weather at the top right;
+  if you move one of them onto the other, change `alignment`, `gap_x` and `gap_y`. After editing: `pkill -f weather.conf; conky -c ~/.config/conky/weather.conf &`.
+
+### External volumes
+
+The `volumes` block in the bar shows USB disks and phones. Dim: nothing connected. Bright: connected
+but not mounted. Accent colour with a number: that many volumes are mounted (udisks mounts under
+`/run/media/<user>/`, phones as `mtp:` folders in gvfs). The block reads only `/proc/mounts` and a few
+folders, no external programs. It refreshes every 5 seconds and at once after an action in the menu.
+
+A left click opens the menu (`i3/scripts/volumes`): first entry opens the file manager
+(`FILE_MANAGER` in `machine.conf`), then one line per volume. Enter on a volume gives: Open, Mount or
+Unmount, Eject (disks: unmounts every partition and powers the disk off), Back. After a mount you
+are asked whether to open it.
+
+- Needs `udisks2`, `gvfs`, `gvfs-mtp` and `libmtp` (`packages.txt`). Thunar's own mounting keeps working.
+- Phones: unlock the phone and choose "File transfer" in its USB notification, or it is not seen.
+- `VOLUMES_IGNORE` in `machine.conf`: words; volumes whose name or label contains one are hidden
+  (for example a card reader that is always connected).
+- The block label and colours can be set in `i3blocks.conf` (`LABEL`, `NONE_COLOR`, `DETECTED_COLOR`,
+  `MOUNTED_COLOR`).
+- Optional, instant refresh when a device is plugged or removed (needs root, outside the repository):
+  create `/etc/udev/rules.d/99-i3blocks-volumes.rules` with
+  `SUBSYSTEM=="block", ACTION=="add|remove", RUN+="/usr/bin/pkill -RTMIN+14 -x i3blocks"` and run
+  `sudo udevadm control --reload`. Without it the bar catches up within 5 seconds.
+
 ### Cursor
 
 The cursor theme (macOS) is set in three places on purpose, each read by different applications:
 `XCURSOR_THEME` and `XCURSOR_SIZE` in `~/.xinitrc`, `gtk-cursor-theme-name` in the GTK 3 and 4
 `settings.ini`, and the fallback `~/.icons/default/index.theme`. To change it, edit all three.
 If you have an old `~/.icons/index.theme`, move it to `~/.icons/default/`.
+
+### Tiling
+
+`autotiling` (started from `i3/config`) sets the split direction of the focused window by its
+shape: wide windows split side by side, tall ones top and bottom. Three windows open as 1 | 2
+with the third under the 2. It resets the direction at every focus change, so `Mod+h` and
+`Mod+v` only last until then; `Mod+e` and moving windows still work. To stop it, remove the
+`autotiling` line from `i3/config`.
+
+### Windows
+
+`Alt+Tab` opens a strip of window icons (rofi window mode, theme `rofi/window-switcher-menu.rasi`).
+`i3/scripts/window-switcher` counts the windows and sets the strip width, because rofi cannot size
+itself to its content; if you change the icon size in the theme, change `SLOT` in the script.
+Keep `spacing: 0px` in the theme's `listview`: with any spacing the last icons do not fit and the strip
+looks too wide.
+
+A window without an icon leaves an empty slot. rofi looks the icon up by the lowercased window class, so a
+class that Papirus names with capitals is not found. The repository ships `~/.icons/hicolor/scalable/apps/alacritty.svg`
+(a link to the Papirus icon) for Alacritty; for another program add a link the same way, or set `ICON_MAP`
+in `i3/scripts/overview` (overview only).
+
+`Mod+o` opens the overview (`i3/scripts/overview`): all windows of all workspaces in a two-column
+grid, ordered by workspace (scratchpad windows last), the current window selected. Type to filter,
+Enter goes to the window (a hidden scratchpad window is shown). Urgent windows are red.
+The grid grows with the number of windows up to `MAX_ROWS`, then scrolls.
+
+What each cell shows is set in the CONFIG block at the top of the script: `CELL` has one template
+per line, with `{placeholders}`:
+
+| Placeholder | Value |
+|---|---|
+| `{ws}` `{class}` `{instance}` `{title}` `{output}` | workspace, program, instance, window title, monitor |
+| `{type}` `{size}` `{layout}` `{marks}` | window type, width x height, layout of the parent container, i3 marks |
+| `{urgent}` `{sticky}` `{scratch}` `{float}` `{fullscreen}` `{focused}` | the matching `GLYPH_*` when true, nothing otherwise |
+
+The default is workspace and program, then monitor and the urgent, sticky and scratchpad glyphs,
+then the title. An empty value leaves no gap; a template set to `""` drops that line. Icons come
+from the lowercased program class: add exceptions to `ICON_MAP`.
+
+### Rofi themes
+
+Every menu has its own file in `~/.config/rofi/` that imports `config.rasi`. `config.rasi` holds how
+everything looks (search field, list, rows, icons, buttons), so a menu file only says which parts it uses
+(`children`), its width, the number of `lines` or `columns` and its texts (`placeholder`).
+The sizes are variables at the top of `config.rasi`:
+
+| Variable | Used for |
+|---|---|
+| `w-menu` `w-notes` `w-large` | window width: small menus (400px), notes (600px), default and big menus (800px) |
+| `radius` `border-w` | corners and border width of windows, search field, rows and buttons |
+| `pad-window` `pad-field` `pad-item` `gap` | spacing of the window, search field and buttons, list rows, and the gap between them |
+| `icon-grid` `icon-list` `icon-wall` | icon size in the app menu, the overview and the wallpaper picker |
+
+Change a value there and every menu follows (colours are in the generated `colors.rasi`). In a menu file
+use the variable, for example `window { width: @w-notes; }`.
 
 ### fastfetch and pacseek
 
@@ -219,5 +335,12 @@ pacseek installs through `yay`.
 | Theme menu says "Theme not applied" | run `~/.config/myi3/gen-config` in a terminal to see the error |
 | Firefox does not follow the theme | `user.js` and `chrome/` must be inside the active profile (`about:support`) |
 | Wrong or missing hardware (battery, network, touchscreen) | the matching line in `myi3/machine.conf` |
+| Battery shows no remaining time or power | the kernel gives no `current_now`/`power_now` for some batteries: the time is then estimated from the charge history (shown like a normal reading, after about 2 minutes on battery or charger). The history is a small file in `$XDG_RUNTIME_DIR` and restarts after a suspend or a status change |
+| Volumes block stays dim with a USB disk or phone connected | disk: `ls /dev/disk/by-id/usb-*`; phone: unlocked, "File transfer" chosen, `libmtp` installed, and `grep -l ID_MTP_DEVICE /run/udev/data/*` lists a file |
+| Phone does not mount from the menu | `gvfs-mtp` installed; check what `gio mount -l` prints with the phone connected |
+| Weather card says "No weather data yet" | run `~/.config/i3/scripts/weather -f` in a terminal; the log is `~/.cache/myi3/weather.log`. Needs network, `curl` and `jq` |
+| Weather shows the wrong city | set `WEATHER_CITY` in `machine.conf` (with a VPN the detected place is the VPN exit) |
+| Weather icons show as boxes | `fc-list` must list "JetBrainsMono Nerd Font" (package `ttf-jetbrains-mono-nerd`); the name is `icon_font` in `conky/weather.lua` |
+| A window has no icon in Alt+Tab (empty slot) | `ls /usr/share/icons/Papirus/64x64/apps/ \| grep -i <class>`: if the file has capitals, link it as a lowercase name under `~/.icons/hicolor/scalable/apps/` |
 | rofi theme errors | run `gen-config`: `rofi/colors.rasi` must exist |
 | Bar block not updating after a key press | signal number in `i3blocks.conf` vs `MYI3_SIGNAL` in `lib/common.sh` |

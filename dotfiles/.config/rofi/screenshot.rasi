@@ -1,16 +1,7 @@
-/* Screenshot menu: list only */
+/* Screenshot menu: generic menu, 6 lines */
 
-@import "config.rasi"
-
-inputbar {
-	enabled: false;
-}
-
-window {
-    width: 400px;
-}
+@import "menu.rasi"
 
 listview {
     lines: 6;
-    scrollbar: false;
 }

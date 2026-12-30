@@ -3,17 +3,13 @@
 @import "config.rasi"
 
 window {
-    width: 600px;
-}
-
-mainbox {
-    children: [ inputbar, listview ];
-}
-
-listview {
-    enabled: false;
+    width: @w-notes;
 }
 
 entry {
     placeholder: "Write a note and press Enter";
+}
+
+listview {
+    enabled: false;
 }

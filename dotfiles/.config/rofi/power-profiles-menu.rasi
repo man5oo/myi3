@@ -1,20 +1,7 @@
-/* Power profile selector: battery information + profile list */
+/* Power profile selector: generic menu, 3 lines */
 
-@import "config.rasi"
-
-inputbar {
-    enabled: false;
-}
-
-window {
-    width: 400px;
-}
-
-mainbox {
-    children: [ message, listview ];
-}
+@import "menu.rasi"
 
 listview {
     lines: 3;
-    scrollbar: false;
 }

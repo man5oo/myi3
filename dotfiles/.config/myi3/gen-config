@@ -6,12 +6,14 @@
 # Usage: gen-config [--check] [--list] [--firefox PROFILE]
 #   Run from the myi3/ folder next to palette.conf; files are written into its parent (.config).
 #   --firefox  Firefox profile folder for chrome/palette.css (default: FIREFOX_PROFILE in machine.conf)
-#   --check    write nothing; exit 1 if a generated file is out of date
+#   --check    write nothing; exit 1 if a generated file is out of date, 5 if i3/config and
+#              machine.conf disagree (outputs, touchscreen, terminal, workspaces kept in both)
 #   --list     print the available palettes
 #
 # A file that cannot be written does not stop the others: a recap at the end lists what was
 # generated and what was not. Exit codes: 0 all done, 1 out of date (--check), 2 usage,
-# 3 palette error (nothing written), 4 some files not generated.
+# 3 palette error (nothing written), 4 some files not generated,
+# 5 i3/config differs from machine.conf (--check).
 
 set -uo pipefail
 
@@ -25,7 +27,7 @@ while (($#)); do
         --list) LIST=1 ;;
         --firefox) FF=${1:-}; shift || true
                    [[ -n $FF ]] || { echo "gen-config: --firefox needs a folder" >&2; exit 2; } ;;
-        -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "gen-config: unknown option: $arg" >&2; exit 2 ;;
         *) echo "gen-config: unexpected argument: $arg" >&2; exit 2 ;;
     esac
@@ -332,6 +334,38 @@ EOF
     } | write_file pacseek/colors.json
 }
 
+# --check only. i3/config is never generated, so values kept in both files can drift apart.
+# Prints one line per difference; nothing when they agree or when a value is missing on either side.
+# shellcheck disable=SC2016  # the $names in this function are text to look for in i3/config
+check_drift() {
+    local cfg="$DIR/i3/config"
+    [[ -r $cfg && -r $SRC/machine.conf ]] || return 0
+    (
+        INT_OUTPUT="" INT_MODE="" TOUCHSCREEN="" TERMINAL="" WS_EXT=""
+        # shellcheck source=/dev/null
+        . "$SRC/machine.conf"
+        differ() {   # differ NAME MACHINE_VALUE I3_VALUE WHERE
+            [[ -z $2 || -z $3 || $2 == "$3" ]] ||
+                printf '  %s: machine.conf "%s", i3/config "%s" (%s)\n' "$1" "$2" "$3" "$4"
+        }
+        local int mode touch term have want
+        local -a words
+        int=$(awk '$1 == "set" && $2 == "$int" { print $3; exit }' "$cfg")
+        mode=$(sed -n 's/^exec.* xrandr --output \$int .*--mode \([0-9x]*\).*/\1/p' "$cfg" | head -n1)
+        touch=$(sed -n 's/^exec.* xinput disable "\(.*\)".*/\1/p' "$cfg" | head -n1)
+        term=$(awk '$1 == "set" && $2 == "$TERMINAL" { print $3; exit }' "$cfg")
+        have=$(awk '$1 == "workspace" && $3 == "output" && $4 == "$ext" { print $2 }' "$cfg" | sort -n | tr '\n' ' ')
+        read -ra words <<<"$WS_EXT"
+        want=$(printf '%s\n' "${words[@]}" | sort -n | tr '\n' ' ')
+        differ INT_OUTPUT "$INT_OUTPUT" "$int" 'set $int'
+        differ INT_MODE "$INT_MODE" "$mode" 'xrandr --mode'
+        differ TOUCHSCREEN "$TOUCHSCREEN" "$touch" 'xinput disable'
+        differ TERMINAL "$TERMINAL" "$term" 'set $TERMINAL'
+        [[ -z ${have// } || -z ${want// } || $have == "$want" ]] ||
+            printf '  WS_EXT: machine.conf "%s", i3/config "%s" (workspaces on $ext)\n' "${want% }" "${have% }"
+    )
+}
+
 gen_i3_palette
 gen_rofi
 gen_alacritty
@@ -347,7 +381,11 @@ fi
 
 if ((CHECK)); then
     stale=$(awk -F'\t' '$1 == "stale" { print "  out of date: " $2 }' "$LOG")
-    [[ -z $stale ]] || { echo "$stale"; echo "Out of date: run gen-config"; exit 1; }
+    drift=$(check_drift)
+    [[ -z $stale ]] || echo "$stale"
+    [[ -z $drift ]] || { echo "i3/config and myi3/machine.conf disagree:"; echo "$drift"; }
+    [[ -z $stale ]] || { echo "Out of date: run gen-config"; exit 1; }
+    [[ -z $drift ]] || { echo "Fix the value in i3/config or in machine.conf (i3/config is never generated)."; exit 5; }
     echo "Up to date."
     exit 0
 fi

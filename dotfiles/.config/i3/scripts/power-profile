@@ -14,14 +14,16 @@ show_error() {
 }
 
 get_battery_info() {
-    local capacity="N/A" status="N/A" remaining="N/A" power="N/A"
+    local capacity="N/A" status="N/A" remaining="N/A" power="N/A" approx=""
 
     if battery_read; then
         capacity=${B_CAP:-N/A}
         status=$B_STATUS
-        [[ -n $B_ETA ]] && remaining=$B_ETA
+        ((B_ESTIMATED)) && approx="~"
+        ((B_ESTIMATING)) && remaining="calculating..."
+        [[ -n $B_ETA ]] && remaining="$approx$B_ETA"
         if ((B_POWER_UW > 0)); then
-            printf -v power '%d.%d W' "$((B_POWER_UW / 1000000))" "$(((B_POWER_UW % 1000000) / 100000))"
+            printf -v power '%s%d.%d W' "$approx" "$((B_POWER_UW / 1000000))" "$(((B_POWER_UW % 1000000) / 100000))"
         fi
     fi
 

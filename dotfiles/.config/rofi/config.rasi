@@ -1,17 +1,38 @@
-/* Shared rofi settings: font, defaults and colours. Imported by every menu. */
+/* Shared rofi settings: font, defaults, sizes and the look of every widget. Imported by every menu.
+   The menu files only choose structure (children, lines, columns), width and texts. */
 
 @import "~/.config/rofi/colors.rasi"
+
+/* ============================================================
+ * VARIABLES: change a value here and every menu follows
+ * ============================================================ */
+
+* {
+    w-menu:     400px;      /* small menus */
+    w-notes:    600px;      /* notes menus */
+    w-large:    800px;      /* default: app menu, wallpaper, clipboard, overview */
+
+    radius:     0px;
+    border-w:   2px;
+    pad-window: 10px;
+    pad-field:  8px 14px;   /* search field, buttons */
+    pad-item:   8px 12px;   /* list rows */
+    gap:        10px;       /* between the search field and the list */
+
+    icon-grid:  48px;       /* app menu */
+    icon-list:  2.6em;      /* overview */
+    icon-wall:  250px;      /* wallpaper */
+}
 
 configuration {
     font:            "Roboto 14";
     show-icons:      false;
     icon-theme:      "Papirus";
     scroll-method:   0;
-    disable-history: false;
+    disable-history: true;
     hover-select:    true;
     me-select-entry: "MousePrimary";
     me-accept-entry: "!MousePrimary";
-    disable-history: true;
 }
 
 /* ============================================================
@@ -19,10 +40,10 @@ configuration {
  * ============================================================ */
 
 window {
-    border:           2px;
-    width: 800px;
-    border-radius:    0px;
-    padding:          10px;
+    border:           @border-w;
+    width:            @w-large;
+    border-radius:    @radius;
+    padding:          @pad-window;
     transparency:     "real";
     location:         center;
     x-offset:         0;
@@ -37,7 +58,7 @@ window {
 
 mainbox {
     children: [ inputbar, listview ];
-    spacing:  10px;
+    spacing:  @gap;
 }
 
 /* ============================================================
@@ -46,10 +67,10 @@ mainbox {
 
 inputbar {
     background-color: @charcoal;
-    border:           2px;
+    border:           @border-w;
     border-color:     @dark3;
-    border-radius:    0px;
-    padding:          8px 14px;
+    border-radius:    @radius;
+    padding:          @pad-field;
     spacing:          8px;
     children:         [ entry ];
 }
@@ -82,7 +103,8 @@ textbox {
  * ============================================================ */
 
 listview {
-    scrollbar: true;
+    scrollbar: false;
+    border:    0px;
     margin:    2px;
     horizontal-align: 0.5;
     vertical-align: 0.5;
@@ -104,10 +126,16 @@ scrollbar {
 
 element {
     border:        0;
-    border-radius: 0px;
-    padding: 8px 12px;
+    border-radius: @radius;
+    padding:       @pad-item;
     vertical-align: 0.5;
     horizontal-align: 0.5;
+}
+
+element-icon {
+    background-color: transparent;
+    horizontal-align: 0.5;
+    vertical-align:   0.5;
 }
 
 element-text {
@@ -161,14 +189,29 @@ element.selected.urgent {
  * MISC
  * ============================================================ */
 
+mode-switcher {
+    border:      0px;
+    orientation: horizontal;
+    spacing:     8px;
+    expand:      false;
+}
+
 button {
-    spacing:    0;
+    spacing:          0;
+    border:           2px 2px 6px 2px;
+    border-color:     @dark3;
+    border-radius:    @radius;
+    padding:          @pad-field;
+    expand:           true;
+    horizontal-align: 0.5;
+    vertical-align:   0.5;
     background-color: @bg;
     text-color:       @gray2;
 }
 button.selected {
-    background-color: @selected-normal-background;
-    text-color:       @selected-normal-foreground;
+    background-color: @charcoal;
+    text-color:       @lightblue;
+    border-color:     @dark3;
 }
 
 case-indicator {

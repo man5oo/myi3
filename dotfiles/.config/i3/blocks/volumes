@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# External volumes (USB disks, phones): dim = none connected, bright = connected, accent + count = mounted.
+# Built-ins only (lib/volumes.sh). Signal: volumes. Left click: volumes menu (i3/scripts/volumes).
+# Env: LABEL NONE_COLOR DETECTED_COLOR MOUNTED_COLOR
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+# shellcheck source=../../myi3/lib/volumes.sh
+. "$MYI3_DIR/lib/volumes.sh" || exit 3
+
+# Nerd Font glyph as UTF-8 byte escapes, so it survives any locale.
+_usb=$'\xef\x8a\x87' # U+F287 nf-fa-usb
+LABEL="${LABEL-$_usb}"
+NONE_COLOR="${NONE_COLOR:-$FG_DIM}"
+DETECTED_COLOR="${DETECTED_COLOR:-$FG}"
+MOUNTED_COLOR="${MOUNTED_COLOR:-$ACCENT}"
+
+[[ ${BLOCK_BUTTON:-} == "$BTN_LEFT" ]] && detach "$MYI3_SCRIPTS/volumes"
+
+volumes_state
+
+if ((VOL_MOUNTED > 0)); then
+    block_out "$LABEL  $VOL_MOUNTED" "$LABEL $VOL_MOUNTED" "$MOUNTED_COLOR"
+elif ((VOL_DETECTED)); then
+    block_out "$LABEL " "$LABEL" "$DETECTED_COLOR"
+else
+    block_out "$LABEL " "$LABEL" "$NONE_COLOR"
+fi

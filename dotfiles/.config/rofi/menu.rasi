@@ -3,18 +3,13 @@
 @import "config.rasi"
 
 window {
-	width: 400px;
+    width: @w-menu;
 }
 
 mainbox {
-	children: [ message, listview ];
-}
-
-inputbar {
-    enabled: false;
+    children: [ message, listview ];
 }
 
 listview {
-	scrollbar: false;
-    lines:   9;
+    lines: 11;
 }

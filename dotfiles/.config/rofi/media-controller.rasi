@@ -1,20 +1,7 @@
-/* Media controller menu */
+/* Media controller menu: generic menu, 5 lines */
 
-@import "config.rasi"
-
-inputbar {
-    enabled: false;
-}
-
-window {
-    width: 400px;
-}
-
-mainbox {
-    children: [ message, listview ];
-}
+@import "menu.rasi"
 
 listview {
     lines: 5;
-    scrollbar: false;
 }

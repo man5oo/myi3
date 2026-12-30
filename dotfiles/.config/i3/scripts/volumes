@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# External volumes menu (USB disks and phones): open the file manager, mount, unmount, eject.
+# Opened by a click on the volumes block. Usage: volumes
+# Needs: rofi, udisks2 (udisksctl), glib2 (gio), gvfs-mtp for phones. FILE_MANAGER in machine.conf.
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+# shellcheck source=../../myi3/lib/volumes.sh
+. "$MYI3_DIR/lib/volumes.sh" || exit 3
+
+case "${1:-}" in
+    "") ;;
+    -h | --help) echo "Usage: volumes"; exit 0 ;;
+    *) echo "Usage: volumes" >&2; exit 2 ;;
+esac
+
+require rofi lsblk udisksctl gio
+FILE_MANAGER="${FILE_MANAGER:-thunar}"
+
+# Nerd Font glyphs as UTF-8 byte escapes, so they survive any locale.
+G_FM=$'\xef\x81\xbc'      # U+F07C folder-open
+G_DISK=$'\xef\x82\xa0'    # U+F0A0 hdd
+G_PHONE=$'\xef\x84\x8b'   # U+F10B mobile
+G_MOUNT=$'\xef\x83\x81'   # U+F0C1 link
+G_UNMOUNT=$'\xef\x84\xa7' # U+F127 unlink
+G_EJECT=$'\xef\x81\x92'   # U+F052 eject
+G_BACK=$'\xef\x81\xa0'    # U+F060 arrow-left
+
+# First line of a command's output, shortened for a notification.
+err_line() {
+    local s=${1%%$'\n'*}
+    printf '%s' "${s:0:140}"
+}
+
+fail() {
+    notify -u critical -i dialog-error "$1" "$(err_line "$2")"
+    log "$1: $2"
+    signal_bar volumes
+}
+
+open_fm() {
+    if ! command -v "$FILE_MANAGER" >/dev/null 2>&1; then
+        notify -u critical -i dialog-error "Volumes" "File manager not found: $FILE_MANAGER"
+        return 1
+    fi
+    detach "$FILE_MANAGER" "$@"
+}
+
+# act_mount I: mount, then offer to open it.
+act_mount() {
+    local i=$1 out target="" pick
+    if [[ ${VOL_KIND[i]} == disk ]]; then
+        out=$(udisksctl mount -b "${VOL_DEV[i]}" --no-user-interaction 2>&1) || { fail "Mount failed" "$out"; return 1; }
+        # "Mounted /dev/sdb1 at /run/media/USER/LABEL."
+        [[ $out =~ ^Mounted\ [^\ ]+\ at\ (.*)$ ]] && target=${BASH_REMATCH[1]%.}
+    else
+        out=$(gio mount "${VOL_DEV[i]}" 2>&1) || { fail "Mount failed" "$out"; return 1; }
+        target=${VOL_DEV[i]}
+    fi
+    signal_bar volumes
+    notify -i drive-removable-media "Mounted" "${VOL_NAME[i]}"
+    [[ -n $target ]] || return 0
+    pick=$(printf '%s\n' "$G_FM  Open in $FILE_MANAGER" "Close" | rofi_menu menu "${VOL_NAME[i]}") || return 0
+    [[ $pick == 0 ]] && open_fm "$target"
+    return 0
+}
+
+act_unmount() {
+    local i=$1 out
+    if [[ ${VOL_KIND[i]} == disk ]]; then
+        out=$(udisksctl unmount -b "${VOL_DEV[i]}" --no-user-interaction 2>&1) || { fail "Unmount failed" "$out"; return 1; }
+    else
+        out=$(gio mount -u "${VOL_DEV[i]}" 2>&1) || { fail "Unmount failed" "$out"; return 1; }
+    fi
+    signal_bar volumes
+    notify -i drive-removable-media "Unmounted" "${VOL_NAME[i]}"
+}
+
+# act_eject I: unmount every volume of the same disk, then power it off.
+act_eject() {
+    local i=$1 j out disk
+    disk=${VOL_DISK[i]}
+    for j in "${!VOL_KIND[@]}"; do
+        [[ ${VOL_DISK[j]} == "$disk" && -n ${VOL_MP[j]} ]] || continue
+        out=$(udisksctl unmount -b "${VOL_DEV[j]}" --no-user-interaction 2>&1) || { fail "Unmount failed" "$out"; return 1; }
+    done
+    out=$(udisksctl power-off -b "$disk" --no-user-interaction 2>&1) || { fail "Eject failed" "$out"; return 1; }
+    signal_bar volumes
+    notify -i drive-removable-media "Safe to remove" "${VOL_NAME[i]}"
+}
+
+# volume_menu I: actions for one volume. Returns 1 for Back, exits on Esc.
+volume_menu() {
+    local i=$1 pick
+    local -a opts=() acts=()
+    if [[ -n ${VOL_MP[i]} ]]; then
+        opts+=("$G_FM  Open in $FILE_MANAGER" "$G_UNMOUNT  Unmount")
+        acts+=(open unmount)
+    else
+        opts+=("$G_MOUNT  Mount")
+        acts+=(mount)
+    fi
+    if [[ ${VOL_KIND[i]} == disk ]]; then
+        opts+=("$G_EJECT  Eject")
+        acts+=(eject)
+    fi
+    opts+=("$G_BACK  Back")
+    acts+=(back)
+
+    pick=$(printf '%s\n' "${opts[@]}" | rofi_menu menu "${VOL_NAME[i]}") || exit 0
+    [[ $pick =~ ^[0-9]+$ ]] && ((pick < ${#acts[@]})) || exit 0
+
+    case ${acts[pick]} in
+        open)
+            if [[ ${VOL_KIND[i]} == mtp ]]; then open_fm "${VOL_DEV[i]}"; else open_fm "${VOL_MP[i]}"; fi
+            ;;
+        mount) act_mount "$i" ;;
+        unmount) act_unmount "$i" ;;
+        eject) act_eject "$i" ;;
+        back) return 1 ;;
+    esac
+    return 0
+}
+
+main_menu() {
+    local i g status idx
+    local -a entries extra
+    while :; do
+        volumes_list
+        entries=("$G_FM  Open $FILE_MANAGER")
+        for i in "${!VOL_KIND[@]}"; do
+            g=$G_DISK
+            [[ ${VOL_KIND[i]} == mtp ]] && g=$G_PHONE
+            status="not mounted"
+            [[ -n ${VOL_MP[i]} ]] && status="mounted"
+            entries+=("$g  ${VOL_NAME[i]}  ·  ${VOL_INFO[i]}  ·  $status")
+        done
+        extra=(-theme-str 'window { width: 560px; }')   # long labels need more than the generic 400px
+        ((${#VOL_KIND[@]})) || extra+=(-mesg "No external volumes found")
+
+        idx=$(printf '%s\n' "${entries[@]}" | rofi_menu menu "Volumes" "${extra[@]}") || return 0
+        [[ $idx =~ ^[0-9]+$ ]] && ((idx < ${#entries[@]})) || return 0
+
+        if ((idx == 0)); then
+            open_fm
+            return 0
+        fi
+        volume_menu $((idx - 1)) || continue
+        return 0
+    done
+}
+
+main_menu

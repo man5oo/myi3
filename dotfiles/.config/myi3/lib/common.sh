@@ -106,8 +106,24 @@ rofi_menu() {
     rofi "${args[@]}" "$@"
 }
 
+# pick THEME PROMPT [rofi args]: like rofi_menu, but prints the index only if one was chosen (fails on Esc).
+pick() {
+    local out
+    out=$(rofi_menu "$@") || return 1
+    [[ $out =~ ^[0-9]+$ ]] || return 1
+    printf '%s' "$out"
+}
+
+# esc_markup TEXT: escape & < > for pango markup (rofi -mesg, notifications).
+esc_markup() {
+    local s=$1 amp='&amp;' lt='&lt;' gt='&gt;'
+    s=${s//&/"$amp"}
+    s=${s//</"$lt"}
+    printf '%s' "${s//>/"$gt"}"
+}
+
 # Signal numbers (pkill -RTMIN+N i3blocks). Must match i3blocks.conf.
-declare -A MYI3_SIGNAL=([volume]=10 [microphone]=11 [touchscreen-status]=12 [backlight]=13)
+declare -A MYI3_SIGNAL=([volume]=10 [microphone]=11 [touchscreen-status]=12 [backlight]=13 [volumes]=14)
 
 signal_bar() {
     local n=${MYI3_SIGNAL[${1:-}]:-}

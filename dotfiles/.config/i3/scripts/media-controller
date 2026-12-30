@@ -13,34 +13,23 @@ PLAYER_PRIORITY=(
     "vlc"
 )
 
-# Window class associated with each player.
-declare -A WINDOW_CLASS_MAP=(
-    [spotify]="spotify"
-    [firefox]="firefox"
-    [vlc]="vlc"
-)
+# Window class of players whose class differs from their name, e.g. [chromium]="Google-chrome".
+declare -A WINDOW_CLASS_MAP=()
 
-# Menu icons (Nerd Font)
-ICON_PREVIOUS="󰒮 "
-ICON_PLAY_PAUSE="󰐎 "
-ICON_NEXT="󰒭 "
-ICON_STOP="󰓛 "
-ICON_FOCUS="󰏌 "
-
-OPTIONS=(
-    "$ICON_PREVIOUS  Previous"
-    "$ICON_PLAY_PAUSE  Play / Pause"
-    "$ICON_NEXT  Next"
-    "$ICON_STOP  Stop"
-    "$ICON_FOCUS  Open Media Player"
+# Menu entries, in order: icon|label|playerctl command (no command: focus the player window).
+ENTRIES=(
+    "󰒮 |Previous|previous"
+    "󰐎 |Play / Pause|play-pause"
+    "󰒭 |Next|next"
+    "󰓛 |Stop|stop"
+    "󰏌 |Open Media Player|"
 )
 
 require rofi
 
-escape_markup() {
-    sed -e 's/\&/\&amp;/g' \
-        -e 's/</\&lt;/g' \
-        -e 's/>/\&gt;/g'
+# pc ARGS: run playerctl on the current player.
+pc() {
+    playerctl --player="$CURRENT_PLAYER" "$@" 2>/dev/null
 }
 
 format_time() {
@@ -57,78 +46,57 @@ get_players() {
     local player preferred
     local -a available=()
 
+    declare -A added=()
+
     PLAYERS=()
 
     command -v playerctl >/dev/null 2>&1 || return 0
 
     mapfile -t available < <(playerctl -l 2>/dev/null)
 
-    declare -A added=()
-
-    # Add players following configured priority.
-    for preferred in "${PLAYER_PRIORITY[@]}"; do
+    # Configured players in priority order, then (empty name) all the others.
+    for preferred in "${PLAYER_PRIORITY[@]}" ""; do
         for player in "${available[@]}"; do
-            [[ -n "$player" ]] || continue
+            [[ -n "$player" && -z "${added[$player]+x}" ]] || continue
 
-            if [[ "$player" == "$preferred" ||
-                  "$player" == "$preferred".* ]]; then
+            [[ -z "$preferred" ||
+               "$player" == "$preferred" ||
+               "$player" == "$preferred".* ]] || continue
 
-                if [[ -z "${added[$player]+x}" ]]; then
-                    PLAYERS+=("$player")
-                    added["$player"]=1
-                fi
-            fi
-        done
-    done
-
-    # Add remaining players.
-    for player in "${available[@]}"; do
-        [[ -n "$player" ]] || continue
-
-        if [[ -z "${added[$player]+x}" ]]; then
             PLAYERS+=("$player")
             added["$player"]=1
-        fi
+        done
     done
 }
 
-get_player_status() {
-    playerctl --player="$1" status 2>/dev/null || true
-}
-
+# Sets CURRENT_PLAYER (first playing, else first paused, else first available)
+# and STATUS (player -> status).
 select_player() {
-    local player status
+    local player paused=""
 
     CURRENT_PLAYER=""
+    declare -gA STATUS=()
 
-    # Prefer a playing player.
     for player in "${PLAYERS[@]}"; do
-        status="$(get_player_status "$player")"
+        STATUS[$player]="$(playerctl --player="$player" status 2>/dev/null)"
 
-        if [[ "$status" == "Playing" ]]; then
-            CURRENT_PLAYER="$player"
-            return
-        fi
+        case "${STATUS[$player]}" in
+            Playing)
+                CURRENT_PLAYER="$player"
+                return
+                ;;
+            Paused)
+                [[ -n "$paused" ]] || paused="$player"
+                ;;
+        esac
     done
 
-    # If none is playing, prefer a paused player.
-    for player in "${PLAYERS[@]}"; do
-        status="$(get_player_status "$player")"
-
-        if [[ "$status" == "Paused" ]]; then
-            CURRENT_PLAYER="$player"
-            return
-        fi
-    done
-
-    # Otherwise use the first available player.
-    CURRENT_PLAYER="${PLAYERS[0]:-}"
+    CURRENT_PLAYER="${paused:-${PLAYERS[0]:-}}"
 }
 
 build_message() {
-    local title artist album status
-    local position duration position_text duration_text
-    local base_message
+    local title artist album
+    local position duration position_text duration_text=""
 
     MESSAGE=""
 
@@ -142,33 +110,26 @@ build_message() {
         return
     fi
 
-    status="$(get_player_status "$CURRENT_PLAYER")"
+    title="$(pc metadata xesam:title)"
+    artist="$(pc metadata xesam:artist)"
+    album="$(pc metadata xesam:album)"
 
-    title="$(playerctl --player="$CURRENT_PLAYER" metadata xesam:title 2>/dev/null || true)"
-    artist="$(playerctl --player="$CURRENT_PLAYER" metadata xesam:artist 2>/dev/null || true)"
-    album="$(playerctl --player="$CURRENT_PLAYER" metadata xesam:album 2>/dev/null || true)"
+    position="$(pc position)"
+    duration="$(pc metadata mpris:length)"
 
-    position="$(playerctl --player="$CURRENT_PLAYER" position 2>/dev/null || true)"
-    duration="$(playerctl --player="$CURRENT_PLAYER" metadata mpris:length 2>/dev/null || true)"
-
-    title="$(printf '%s' "${title:-Unknown title}" | escape_markup)"
-    artist="$(printf '%s' "${artist:-Unknown artist}" | escape_markup)"
-    album="$(printf '%s' "${album:-}" | escape_markup)"
+    title="$(esc_markup "${title:-Unknown title}")"
+    artist="$(esc_markup "${artist:-Unknown artist}")"
+    album="$(esc_markup "$album")"
 
     position_text="$(format_time "$position")"
 
     if [[ "$duration" =~ ^[0-9]+$ ]]; then
         duration_text="$(format_time "$((duration / 1000000))")"
-    else
-        duration_text=""
     fi
 
-    base_message="<b>${title}</b>"
+    MESSAGE="<b>${STATUS[$CURRENT_PLAYER]:-Unknown status}</b><br/><b>${title}</b><br/>${artist}"
 
-    [[ -n "$artist" ]] && base_message+="<br/>${artist}"
-    [[ -n "$album" ]] && base_message+="<br/><i>${album}</i>"
-
-    MESSAGE="<b>${status:-Unknown status}</b><br/>${base_message}"
+    [[ -n "$album" ]] && MESSAGE+="<br/><i>${album}</i>"
 
     if [[ -n "$position_text" && -n "$duration_text" ]]; then
         MESSAGE+="<br/>${position_text} / ${duration_text}"
@@ -176,7 +137,7 @@ build_message() {
 }
 
 focus_window() {
-    local player base class tree window_id
+    local base class tree window_id
 
     if ! command -v i3-msg >/dev/null 2>&1 ||
        ! command -v jq >/dev/null 2>&1; then
@@ -184,8 +145,7 @@ focus_window() {
         return 1
     fi
 
-    player="$CURRENT_PLAYER"
-    base="${player#org.mpris.MediaPlayer2.}"
+    base="${CURRENT_PLAYER#org.mpris.MediaPlayer2.}"
     base="${base%%.*}"
     base="${base,,}"
 
@@ -230,10 +190,11 @@ focus_window() {
     return 0
 }
 
-show_menu() {
-    printf '%s\n' "${OPTIONS[@]}" |
-        rofi_menu media-controller "Media control" -mesg "$MESSAGE"
-}
+OPTIONS=()
+for entry in "${ENTRIES[@]}"; do
+    IFS='|' read -r icon label _ <<<"$entry"
+    OPTIONS+=("$icon  $label")
+done
 
 NOTICE=""
 
@@ -248,7 +209,10 @@ while true; do
         MESSAGE+="<br/><br/><i>${NOTICE}</i>"
     fi
 
-    selection="$(show_menu)" || exit 0
+    selection="$(
+        printf '%s\n' "${OPTIONS[@]}" |
+            pick media-controller "Media control" -mesg "$MESSAGE"
+    )" || exit 0
 
     # The previous notice has now been displayed.
     NOTICE=""
@@ -260,36 +224,14 @@ while true; do
         continue
     fi
 
-    case "$selection" in
-        0)
-            playerctl --player="$CURRENT_PLAYER" previous 2>/dev/null ||
-                NOTICE="Previous command failed."
-            ;;
+    ((selection < ${#ENTRIES[@]})) || exit 0
 
-        1)
-            playerctl --player="$CURRENT_PLAYER" play-pause 2>/dev/null ||
-                NOTICE="Play / Pause command failed."
-            ;;
+    IFS='|' read -r _ label command <<<"${ENTRIES[selection]}"
 
-        2)
-            playerctl --player="$CURRENT_PLAYER" next 2>/dev/null ||
-                NOTICE="Next command failed."
-            ;;
-
-        3)
-            playerctl --player="$CURRENT_PLAYER" stop 2>/dev/null ||
-                NOTICE="Stop command failed."
-            ;;
-
-        4)
-            if focus_window; then
-                exit 0
-            fi
-            ;;
-
-        *)
-            exit 0
-            ;;
-    esac
+    if [[ -n "$command" ]]; then
+        pc "$command" || NOTICE="$label command failed."
+    elif focus_window; then
+        exit 0
+    fi
 
 done

@@ -1,12 +1,13 @@
-# myi3 dotfiles manuel
+# _myi3_ dotfiles manuel
+
+___
 
 My personal i3wm configuration for my laptop.
 
-**Version:** 1.0
+**Version:** 1.0  
 **Laptop:** Hp-Spectre X360 13-4007nl
 
-## Environment
-
+## 1. Environment
 - **OS:** Arch Linux
 - **Window Manager:** i3
 - **Bar:** i3blocks
@@ -16,9 +17,16 @@ My personal i3wm configuration for my laptop.
 - **Compositor:** Picom
 - **File Manager:** Thunar
 
-## Installation
+## 2. Installation
 
+```
+git clone https://github.com/man5oo/myi3.git
+```
+
+___
 
 ## Notes
 
 See assets/Instructions.md
+
+This setup was vibecoded so expect some bugs. 

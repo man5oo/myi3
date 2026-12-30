@@ -8,7 +8,7 @@ set -uo pipefail
 . "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
 ############################ CONFIG ############################
-# ---- rofi (tema: rofi/multi-monitor.rasi) ----
+# ---- rofi (theme: rofi/multi-monitor.rasi) ----
 ROFI_PROMPT="display"
 # Line shown under the prompt (pango markup allowed). Placeholders: see below.
 ROFI_MESG="<i>External monitor:</i> {EXT}"
@@ -115,24 +115,25 @@ if [ -n "$EXT_MODE" ]; then EXT_ARGS=(--mode "$EXT_MODE"); else EXT_ARGS=(--auto
 laptop_only() {
     xr --output "$INT" "${INT_ARGS[@]}" --pos 0x0 --primary || return 1
     for o in $(stale_outputs) $EXT; do
-        xrandr --output "$o" --off >/dev/null 2>&1 || log "xrandr --off $o: fallito"
+        xrandr --output "$o" --off >/dev/null 2>&1 || log "xrandr --off $o: failed"
     done
 }
 
 nudge_workspaces() {
     command -v jq >/dev/null && command -v i3-msg >/dev/null || return 0
-    local outs ext int focused
+    local outs wslist ext int focused
     outs=$(i3-msg -t get_outputs)
     int=$(jq -r --arg n "$INT_OUTPUT" '[.[]|select(.active and .name==$n)][0].name // empty' <<<"$outs")
     ext=$(jq -r --arg n "$INT_OUTPUT" '[.[]|select(.active and .name!=$n)][0].name // empty' <<<"$outs")
     [ -n "$ext" ] || return 0
 
-    focused=$(i3-msg -t get_workspaces | jq -r '.[]|select(.focused).name')
+    wslist=$(i3-msg -t get_workspaces)
+    focused=$(jq -r '.[]|select(.focused).name' <<<"$wslist")
     # WS_EXT go to the external output, all others to the laptop
-    i3-msg -t get_workspaces | jq -r --arg ext "$ext" --arg int "$int" --arg wsext "$WS_EXT" '
+    jq -r --arg ext "$ext" --arg int "$int" --arg wsext "$WS_EXT" '
         ($wsext | split(" ") | map(select(. != "") | tonumber)) as $E
         | .[] | (if ((.num as $n | $E | index($n)) != null) or $int == "" then $ext else $int end) as $t
-            | select(.num >= 0 and .output != $t) | "\(.name)\t\($t)"' |
+            | select(.num >= 0 and .output != $t) | "\(.name)\t\($t)"' <<<"$wslist" |
     while IFS=$'\t' read -r ws target; do
         i3-msg "workspace \"$ws\"; move workspace to output $target" >/dev/null
     done

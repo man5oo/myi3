@@ -1,20 +1,7 @@
-/* Power menu: list only, docked on the right edge */
+/* Power menu: generic menu, 5 lines */
 
-@import "config.rasi"
-
-inputbar {
-	enabled: false;
-}
-
-window {
-    width:    400px;
-}
-
-entry {
-    placeholder: "Select action";
-}
+@import "menu.rasi"
 
 listview {
     lines: 5;
-    scrollbar:     false;
 }

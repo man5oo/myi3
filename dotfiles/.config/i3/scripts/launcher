@@ -5,93 +5,35 @@ set -uo pipefail
 # shellcheck source=../../myi3/lib/common.sh
 . "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
 
-CONFIG_MENU="$MYI3_SCRIPTS/config-menu"
-THEME_MENU="$MYI3_SCRIPTS/theme-menu"
-NOTES="$MYI3_SCRIPTS/notes"
-POWER_PROFILE="$MYI3_SCRIPTS/power-profile"
-MULTI_MONITOR="$MYI3_SCRIPTS/multi-monitor"
-
-SHORTCUTS="$MYI3_SCRIPTS/shortcuts"
-
-# ENTRY_NAMES and ENTRY_ICONS follow the order of ENTRY_IDS.
-ENTRY_IDS=(
-    "config"
-    "theme"
-    "notes"
-    "monitor"
-    "pacseek"
-    "htop"
-    "audio"
-    "keybindings"
-    "powerprofile"
-    "fastfetch"
-    "logs"
+# Menu entries, in order: id|icon|name
+ENTRIES=(
+    "config|󰉋 |Edit Configuration"
+    "theme|󰏘 |Theme"
+    "notes|󰎞 |Notes"
+    "monitor|󱋆 |Monitors Configuration"
+    "pacseek| |Package Manager"
+    "htop|󰄨 |System Monitor"
+    "audio|󰕾 |Audio Mixer"
+    "keybindings|󰌌 |Keybindings"
+    "powerprofile| |Power Profile"
+    "fastfetch|󰋽 |About"
+    "logs|󰦖 |System Logs"
 )
 
-ENTRY_NAMES=(
-    "Edit Configuration"
-    "Theme"
-    "Notes"
-    "Monitors Configuration"
-    "Package Manager"
-    "System Monitor"
-    "Audio Mixer"
-    "Keybindings"
-    "Power Profile"
-    "About"
-    "System Logs"
-)
+check_command() {
+    local command="$1"
+    local name="$2"
 
-ENTRY_ICONS=(
-    "󰉋 "
-    "󰏘 "
-    "󰎞 "
-    "󱋆 "
-    " "
-    "󰄨 "
-    "󰕾 "
-    "󰌌 "
-    " "
-    "󰋽 "
-    "󰦖 "
-)
-
-check_entries() {
-    local count="${#ENTRY_IDS[@]}"
-
-    if (( count == 0 ||
-          count != ${#ENTRY_NAMES[@]} ||
-          count != ${#ENTRY_ICONS[@]} )); then
-
-        notify "Quick Launcher" "Invalid menu configuration"
+    if ! command -v "$command" >/dev/null 2>&1; then
+        notify "Quick Launcher" "$name is not installed: $command"
         return 1
     fi
 }
 
-up_time=$(uptime -p | sed 's/^up //')
-message=$(printf '   %s (%s)' "${USER:-$(id -un)}" "$up_time")
-
-# Sets SELECTED_INDEX.
-show_menu() {
-    local -a options=()
-    local output
-    local i
-
-    for ((i = 0; i < ${#ENTRY_IDS[@]}; i++)); do
-        options+=("${ENTRY_ICONS[i]}  ${ENTRY_NAMES[i]}")
-    done
-
-    if ! output=$(
-        printf '%s\n' "${options[@]}" |
-            rofi_menu menu "Quick Launcher" -matching fuzzy -mesg "$message"
-    ); then
-        return 1
-    fi
-
-    [[ "$output" =~ ^[0-9]+$ ]] || return 1
-
-    SELECTED_INDEX="$output"
-    return 0
+# run_script PATH ERROR: start one of the myi3 scripts.
+run_script() {
+    [[ -x "$1" ]] || { notify "Quick Launcher" "$2"; return 1; }
+    detach "$1"
 }
 
 launch_hold() {
@@ -111,36 +53,16 @@ launch_hold() {
 }
 
 launch_entry() {
-    local index="$1"
-    local id="${ENTRY_IDS[index]}"
+    local id
+
+    IFS='|' read -r id _ <<<"${ENTRIES[$1]}"
 
     case "$id" in
-
-        config)
-            [[ -x "$CONFIG_MENU" ]] || { notify "Quick Launcher" "Config Menu not found"; return 1; }
-            detach "$CONFIG_MENU"
-            ;;
-
-
-        theme)
-            [[ -x "$THEME_MENU" ]] || { notify "Quick Launcher" "Theme menu not found"; return 1; }
-            detach "$THEME_MENU"
-            ;;
-
-        notes)
-            [[ -x "$NOTES" ]] || { notify "Quick Launcher" "Notes script not found"; return 1; }
-            detach "$NOTES"
-            ;;
-
-        monitor)
-            [[ -x "$MULTI_MONITOR" ]] || { notify "Quick Launcher" "Monitor script not found"; return 1; }
-            detach "$MULTI_MONITOR"
-            ;;
-
-        powerprofile)
-            [[ -x "$POWER_PROFILE" ]] || { notify "Quick Launcher" "Power Profile script not found"; return 1; }
-            detach "$POWER_PROFILE"
-            ;;
+        config)       run_script "$MYI3_SCRIPTS/config-menu" "Config Menu not found" ;;
+        theme)        run_script "$MYI3_SCRIPTS/theme-menu" "Theme menu not found" ;;
+        notes)        run_script "$MYI3_SCRIPTS/notes" "Notes script not found" ;;
+        monitor)      run_script "$MYI3_SCRIPTS/multi-monitor" "Monitor script not found" ;;
+        powerprofile) run_script "$MYI3_SCRIPTS/power-profile" "Power Profile script not found" ;;
 
         pacseek)
             check_command "pacseek" "Pacseek" || return 1
@@ -169,7 +91,7 @@ launch_entry() {
 
         keybindings)
             check_command less "Pager" || return 1
-            launch_terminal "$SHORTCUTS" --pager
+            launch_terminal "$MYI3_SCRIPTS/shortcuts" --pager
             ;;
 
         *)
@@ -179,16 +101,6 @@ launch_entry() {
     esac
 }
 
-check_command() {
-    local command="$1"
-    local name="$2"
-
-    if ! command -v "$command" >/dev/null 2>&1; then
-        notify "Quick Launcher" "$name is not installed: $command"
-        return 1
-    fi
-}
-
 require rofi
 
 if [[ ! -f "$MYI3_ROFI_DIR/menu.rasi" ]]; then
@@ -196,12 +108,18 @@ if [[ ! -f "$MYI3_ROFI_DIR/menu.rasi" ]]; then
     exit 1
 fi
 
-check_entries || exit 1
+options=()
+for entry in "${ENTRIES[@]}"; do
+    IFS='|' read -r _ icon name <<<"$entry"
+    options+=("$icon  $name")
+done
 
-if show_menu; then
-    if (( SELECTED_INDEX < ${#ENTRY_IDS[@]} )); then
-        launch_entry "$SELECTED_INDEX"
-    fi
-fi
+up=$(uptime -p)
+message=$(printf '   %s (%s)' "${USER:-$(id -un)}" "${up#up }")
+
+index=$(printf '%s\n' "${options[@]}" |
+    pick menu "Quick Launcher" -matching fuzzy -mesg "$message") || exit 0
+
+(( index < ${#ENTRIES[@]} )) && launch_entry "$index"
 
 exit 0

@@ -20,60 +20,41 @@ GLYPH_SEARCH="󰍉"
 
 LABEL_SEARCH="$GLYPH_SEARCH  Search all configs"
 
+# Sets REPLY to the glyph for a file name.
 get_file_glyph() {
     local filename="${1,,}"
     case "$filename" in
-        *.sh)         REPLY="$GLYPH_BASH" ;;
-        *.rasi|*.css) REPLY="$GLYPH_STYLE" ;;
-        *.json)        REPLY="$GLYPH_JSON" ;;
-        *.py)          REPLY="$GLYPH_PYTHON" ;;
-        *.md|*.txt)    REPLY="$GLYPH_MARKDOWN" ;;
-        *.png|*.jpg|*.jpeg|*.webp|*.svg)
-                       REPLY="$GLYPH_IMAGE" ;;
-        *)            REPLY="$GLYPH_FILE" ;;
+        *.sh)                           REPLY="$GLYPH_BASH" ;;
+        *.rasi|*.css)                   REPLY="$GLYPH_STYLE" ;;
+        *.json)                         REPLY="$GLYPH_JSON" ;;
+        *.py)                           REPLY="$GLYPH_PYTHON" ;;
+        *.md|*.txt)                     REPLY="$GLYPH_MARKDOWN" ;;
+        *.png|*.jpg|*.jpeg|*.webp|*.svg) REPLY="$GLYPH_IMAGE" ;;
+        *)                              REPLY="$GLYPH_FILE" ;;
     esac
 }
 
-# Returns the selected entry index in ROFI_INDEX.
-
-show_menu() {
-    local prompt="$1"
-    shift
-
-    local output
-
-    if ! output=$(printf '%s\n' "$@" |
-        rofi_menu config-menu "$prompt" -matching fuzzy -no-show-icons); then
-        return 1
-    fi
-
-    [[ "$output" =~ ^[0-9]+$ ]] || return 1
-
-    ROFI_INDEX="$output"
-    return 0
+# menu PROMPT: show "labels" (set by the caller) and print the chosen index.
+menu() {
+    printf '%s\n' "${labels[@]}" |
+        pick config-menu "$1" -matching fuzzy -no-show-icons
 }
 
 open_file() {
-    local path="$1"
-
-    if [[ -f "$path" ]]; then
-        detach "$EDITOR" "$path"
-    fi
+    [[ -f "$1" ]] && detach "$EDITOR" "$1"
 }
 
 global_search() {
     local -a labels=()
     local -a paths=()
 
-    local file relative glyph
-    local index
+    local file glyph index
 
     while IFS= read -r -d '' file; do
-        relative="${file#"$CONFIG_DIR"/}"
         get_file_glyph "$file"
         glyph=$REPLY
 
-        labels+=("$glyph  $relative")
+        labels+=("$glyph  ${file#"$CONFIG_DIR"/}")
         paths+=("$file")
     done < <(
         find "$CONFIG_DIR" -type f -print0 2>/dev/null |
@@ -85,13 +66,31 @@ global_search() {
         return 0
     fi
 
-    show_menu "Search: ~/.config" "${labels[@]}" || return 0
-
-    index="$ROFI_INDEX"
+    index=$(menu "Search: ~/.config") || return 0
 
     if ((index < ${#paths[@]})); then
         open_file "${paths[index]}"
     fi
+}
+
+# add_items DIR d|f: append the directories or files of DIR to "labels" and "paths" (set by the caller).
+add_items() {
+    local item name
+
+    while IFS= read -r -d '' item; do
+        name="${item##*/}"
+
+        if [[ "$2" == d ]]; then
+            labels+=("$GLYPH_DIR  $name/")
+        else
+            get_file_glyph "$name"
+            labels+=("$REPLY  $name")
+        fi
+        paths+=("$item")
+    done < <(
+        find "$1" -mindepth 1 -maxdepth 1 -type "$2" -print0 2>/dev/null |
+            LC_ALL=C sort -z
+    )
 }
 
 browse_directory() {
@@ -99,60 +98,25 @@ browse_directory() {
 
     local -a labels=()
     local -a paths=()
-    local -a types=()
 
-    local item name glyph
     local index relative
 
-    # Parent directory
     if [[ "$current_dir" != "$CONFIG_DIR" ]]; then
         labels+=("$GLYPH_PARENT  ..")
         paths+=("$(dirname "$current_dir")")
-        types+=("parent")
-    fi
-
-    # Global search
-    if [[ "$current_dir" == "$CONFIG_DIR" ]]; then
+    else
         labels+=("$LABEL_SEARCH")
         paths+=("")
-        types+=("search")
     fi
 
-    # Directories first
-    while IFS= read -r -d '' item; do
-        name="${item##*/}"
-
-        labels+=("$GLYPH_DIR  $name/")
-        paths+=("$item")
-        types+=("directory")
-    done < <(
-        find "$current_dir" \
-            -mindepth 1 -maxdepth 1 \
-            -type d -print0 2>/dev/null |
-            LC_ALL=C sort -z
-    )
-
-    # Files
-    while IFS= read -r -d '' item; do
-        name="${item##*/}"
-        get_file_glyph "$name"
-        glyph=$REPLY
-
-        labels+=("$glyph  $name")
-        paths+=("$item")
-        types+=("file")
-    done < <(
-        find "$current_dir" \
-            -mindepth 1 -maxdepth 1 \
-            -type f -print0 2>/dev/null |
-            LC_ALL=C sort -z
-    )
+    # Directories first, then files.
+    add_items "$current_dir" d
+    add_items "$current_dir" f
 
     relative="${current_dir#"$CONFIG_DIR"}"
     [[ -n "$relative" ]] || relative="/"
 
-    # Show menu
-    if ! show_menu "CONFIG $relative" "${labels[@]}"; then
+    if ! index=$(menu "CONFIG $relative"); then
         # Escape: go to parent, or exit at root
         if [[ "$current_dir" != "$CONFIG_DIR" ]]; then
             CURRENT_DIR="$(dirname "$current_dir")"
@@ -162,26 +126,16 @@ browse_directory() {
         return 1
     fi
 
-    index="$ROFI_INDEX"
-
-    # Validate index
     ((index < ${#labels[@]})) || return 0
 
-    case "${types[index]}" in
-
-        search)
-            global_search
-            ;;
-
-        parent|directory)
-            CURRENT_DIR="${paths[index]}"
-            ;;
-
-        file)
-            open_file "${paths[index]}"
-            ;;
-
-    esac
+    # An empty path is the search entry; otherwise enter directories and open files.
+    if [[ -z "${paths[index]}" ]]; then
+        global_search
+    elif [[ -d "${paths[index]}" ]]; then
+        CURRENT_DIR="${paths[index]}"
+    else
+        open_file "${paths[index]}"
+    fi
 
     return 0
 }

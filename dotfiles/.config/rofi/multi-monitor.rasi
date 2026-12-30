@@ -1,20 +1,7 @@
-/* Monitor mode selector: message + list */
+/* Monitor mode selector: generic menu, 4 lines */
 
-@import "config.rasi"
-
-inputbar {
-    enabled: false;
-}
-
-window {
-    width: 400px;
-}
-
-mainbox {
-    children: [ message, listview ];
-}
+@import "menu.rasi"
 
 listview {
     lines: 4;
-    scrollbar: false;
 }

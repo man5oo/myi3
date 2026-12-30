@@ -54,25 +54,10 @@ note_title() {
     printf '%s' "${title:-(empty)}"
 }
 
-# Escape text for a rofi message (pango markup).
-esc() {
-    local s="${1//&/&amp;}"
-    s="${s//</&lt;}"
-    printf '%s' "${s//>/&gt;}"
-}
-
-# pick THEME PROMPT [rofi args]: entries on stdin, prints the chosen index; fails on Esc.
-pick() {
-    local out
-    out=$(rofi_menu "$@") || return 1
-    [[ $out =~ ^[0-9]+$ ]] || return 1
-    printf '%s' "$out"
-}
-
 confirm() {
     local answer
     answer=$(printf '%s\n' "Yes" "No" |
-        pick menu "Delete" -mesg "Delete: $(esc "$1")" \
+        pick menu "Delete" -mesg "Delete: $(esc_markup "$1")" \
             -theme-str 'listview { lines: 2; }' -theme-str 'window { width: 400px; }') || return 1
     [[ $answer == 0 ]]
 }
@@ -120,7 +105,7 @@ note_actions() {
     fi
     labels+=("$GLYPH_DELETE  Delete")
 
-    idx=$(printf '%s\n' "${labels[@]}" | pick menu "Note" -mesg "$(esc "$title")") || return 0
+    idx=$(printf '%s\n' "${labels[@]}" | pick menu "Note" -mesg "$(esc_markup "$title")") || return 0
     case $idx in
         0) open_editor "$file" ;;
         1) if [[ $state == active ]]; then

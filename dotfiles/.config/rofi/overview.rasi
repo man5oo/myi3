@@ -1,0 +1,21 @@
+/* Window overview: two columns, multi-line entries (see i3/scripts/overview) */
+
+@import "config.rasi"
+
+mainbox {
+    background-color: @background;
+}
+
+listview {
+    columns: 2;
+    flow:    horizontal;
+}
+
+element {
+    spacing: 12px;
+    padding: 10px 14px;
+}
+
+element-icon {
+    size: @icon-list;
+}

@@ -7,6 +7,6 @@ entry {
 }
 
 listview {
-    lines:   10;
-    columns: 1;
+    lines:     10;
+    scrollbar: true;
 }

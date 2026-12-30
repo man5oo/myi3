@@ -3,7 +3,7 @@
 @import "config.rasi"
 
 window {
-	width: 400px;
+    width: @w-menu;
 }
 
 entry {
@@ -11,5 +11,6 @@ entry {
 }
 
 listview {
-    lines: 15;
+    lines:     15;
+    scrollbar: true;
 }

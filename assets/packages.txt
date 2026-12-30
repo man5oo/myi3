@@ -1,5 +1,6 @@
 acpi
 alacritty
+autotiling
 conky
 base
 base-devel
@@ -9,6 +10,7 @@ blueman
 bluez
 bluez-utils
 brightnessctl
+curl
 dunst
 efibootmgr
 fastfetch
@@ -19,6 +21,7 @@ git
 gparted
 gst-plugin-pipewire
 gvfs
+gvfs-mtp
 htop
 i3-wm
 i3blocks
@@ -29,6 +32,7 @@ intel-ucode
 iw
 jq
 less
+libmtp
 libnotify
 libpulse
 lm_sensors
@@ -64,6 +68,7 @@ ttf-jetbrains-mono-nerd
 ttf-roboto
 ttf-roboto-mono-nerd
 tumbler
+udisks2
 unzip
 upower
 wireplumber

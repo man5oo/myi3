@@ -3,7 +3,7 @@
 @import "config.rasi"
 
 window {
-    width: 600px;
+    width: @w-notes;
 }
 
 entry {
@@ -11,6 +11,5 @@ entry {
 }
 
 listview {
-    lines:     9;
-    scrollbar: false;
+    lines: 9;
 }

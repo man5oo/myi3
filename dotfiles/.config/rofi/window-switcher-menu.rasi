@@ -3,32 +3,29 @@
 @import "config.rasi"
 
 configuration {
-    show-icons:    true;
-    scroll-method: 1;
-    hover-select:  false;
+    show-icons:      true;
+    scroll-method:   1;
+    hover-select:    false;
     disable-history: false;
 }
 
-window {
-    width: 400px;
-}
+/* The width is set by i3/scripts/window-switcher from the number of windows: one slot is the
+   element width below, the rest is padding, border and list margin. The listview spacing must
+   stay 0, otherwise the last slots do not fit and the box looks too wide. */
 
-inputbar {
-	enabled: false;
+mainbox {
+    children: [ listview ];
 }
 
 listview {
-    flow:          horizontal;
     layout:        horizontal;
     fixed-columns: false;
     cycle:         true;
-    dynamic:       true;
-    scrollbar:     false;
-    border:        0px;
+    spacing:       0px;
 }
 
 element {
-    layout:  horizontal;
+    layout: horizontal;
     padding: 0px;
     width:   80px;
 }
@@ -38,9 +35,6 @@ element-text {
 }
 
 element-icon {
-    size:             3.0em;
-    margin:           5px;
-    padding:          0px;
-    vertical-align:   0.5;
-    horizontal-align: 0.5;
+    size:   3.0em;
+    margin: 5px;
 }

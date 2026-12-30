@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Window switcher (rofi window mode, icons only) with a width that follows the number of windows.
+
+set -uo pipefail
+# shellcheck source=../../myi3/lib/common.sh
+. "${MYI3_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/myi3}/lib/common.sh" || exit 3
+
+# Must match rofi/window-switcher-menu.rasi: width of one icon, and padding + borders + list margin
+# (28) plus 2 spare pixels: rofi hides the last icon when it fits exactly.
+SLOT=80
+FRAME=30
+
+# Never wider than this share of the screen (more windows scroll).
+MAX_PERCENT=90
+
+require rofi i3-msg jq
+
+# Windows i3 manages (the status bar is not one of them).
+count=$(i3-msg -t get_tree | jq '
+    def wins: if .type == "dockarea" then empty
+              elif (.window? // 0) != 0 then .
+              else (.nodes[]?, .floating_nodes[]?) | wins end;
+    [wins] | length')
+screen=$(i3-msg -t get_workspaces | jq '[.[] | select(.focused)][0].rect.width // 0')
+
+[[ "$count" =~ ^[0-9]+$ ]] || count=1
+[[ "$screen" =~ ^[0-9]+$ ]] || screen=0
+((count > 0)) || count=1
+
+width=$((count * SLOT + FRAME))
+
+if ((screen > 0 && width > screen * MAX_PERCENT / 100)); then
+    width="${MAX_PERCENT}%"
+else
+    width="${width}px"
+fi
+
+exec rofi -show window -config "$MYI3_ROFI_DIR/window-switcher-menu.rasi" \
+    -theme-str "window { width: $width; }"
