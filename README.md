@@ -31,7 +31,7 @@ myi3/
 │   ├── Instructions.md
 │   ├── packages.txt
 │   ├── packages-aur.txt
-│   └── screenshot/
+│   └── screenshots/
 ├── Wallpapers/
 ├── System/
 ├── firefox/
