@@ -9,7 +9,7 @@ files, then copy what you like. Partially vibecoded so expect some bugs.
 
 | | |
 |---|---|
-| <img src="assets/screenshot/screenshot_1.jpg" alt="Screenshot 1" width="100%"> | <img src="assets/screenshot/screenshot_2.jpg" alt="Screenshot 2" width="100%"> |
+| <img src="assets/screenshots/screenshot_1.jpg" alt="Screenshot 1" width="100%"> | <img src="assets/screenshots/screenshot_2.jpg" alt="Screenshot 2" width="100%"> |
 
 ## Features
 
