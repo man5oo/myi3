@@ -18,7 +18,6 @@ files, then copy what you like. Partially vibecoded so expect some bugs.
 - **Rofi menus** for everything: launcher, config browser, power menu, screenshots,
   monitors, media player, notes, clipboard, wallpapers, window switcher, power profiles.
 - **i3blocks bar**: updates, bandwidth, volumes, CPU, memory, disk, temperature, volume, microphone, webcam, touchscreen, brightness, battery, date and time.
-- **External monitor** script: extend, mirror, laptop only, external only.
 - One shared library (`myi3/lib/common.sh`) and one machine file (`myi3/machine.conf`), so
   adapting to other hardware means editing a single, commented file.
 
@@ -54,7 +53,7 @@ myi3/
         ├── gtk-4.0/
         ├── fastfetch/
         ├── pacseek/
-        ├── batsignal/
+        ├── batsignal
         └── greenclip.toml
 ```
 
