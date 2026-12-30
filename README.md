@@ -5,6 +5,12 @@ My i3 setup for Arch Linux, built on an HP Spectre x360 13 (Intel i7-5500U, inte
 It is a personal configuration, published as a reference. It is not a framework: read the
 files, then copy what you like. Partially vibecoded so expect some bugs.
 
+## Screenshots
+
+| | |
+|---|---|
+| <img src="assets/screenshot/screenshot_1.jpg" alt="Screenshot 1" width="100%"> | <img src="assets/screenshot/screenshot_2.jpg" alt="Screenshot 2" width="100%"> |
+
 ## Features
 
 - **Six palettes** (default, nord, gruvbox, catppuccin, tokyonight, dracula), changed from the
@@ -20,15 +26,36 @@ files, then copy what you like. Partially vibecoded so expect some bugs.
 
 ```
 myi3/
-├── assets/                 Instructions.md, packages.txt, packages-aur.txt
-├── firefox/                user.js, chrome/ (userChrome.css, palette.css)
-└── dotfiles/               copied into ~/
-    ├── .bash_profile  .bashrc  .xinitrc  .icons/
+├── README.md
+├── assets/
+│   ├── Instructions.md
+│   ├── packages.txt
+│   ├── packages-aur.txt
+│   └── screenshot/
+├── Wallpapers/
+├── System/
+├── firefox/
+│   ├── user.js
+│   └── chrome/
+└── dotfiles/
+    ├── .bash_profile
+    ├── .bashrc
+    ├── .xinitrc
+    ├── .icons/
     └── .config/
-        ├── i3/             config, i3blocks.conf, blocks/, scripts/
-        ├── myi3/           machine.conf, palette.conf, palettes/, lib/, gen-config
-        ├── rofi/  dunst/  alacritty/  picom/  conky/  gtk-3.0/  gtk-4.0/
-        └── fastfetch/  pacseek/  batsignal/  greenclip.toml
+        ├── i3/
+        ├── myi3/
+        ├── rofi/
+        ├── conky/
+        ├── alacritty/
+        ├── dunst/
+        ├── picom/
+        ├── gtk-3.0/
+        ├── gtk-4.0/
+        ├── fastfetch/
+        ├── pacseek/
+        ├── batsignal/
+        └── greenclip.toml
 ```
 
 ## Install
